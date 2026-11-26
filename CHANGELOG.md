@@ -2,6 +2,15 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.1.2] - 2026-11-26
+
+### Añadido
+- Página de inicio en `GET /`: en el navegador muestra la versión y las rutas de la API; a los programas les responde en JSON.
+- README: sección "Problemas frecuentes" e instalación de pnpm con el instalador oficial.
+
+### Corregido
+- Si el puerto ya está en uso, el servidor lo explica en español y dice cómo cambiarlo, en lugar de mostrar un error técnico.
+
 ## [0.1.1] - 2026-11-26
 
 ### Añadido

@@ -13,7 +13,7 @@ El proyecto tiene una sola versión para todos sus paquetes y sigue SemVer: cada
 ## Qué necesitas en el Mac
 
 - Node.js 22.18 o posterior (la versión LTS actual vale): <https://nodejs.org>
-- pnpm: `npm install -g pnpm`
+- pnpm, con su instalador oficial: `curl -fsSL https://get.pnpm.io/install.sh | sh -`. Después ejecuta `source ~/.zshrc` o abre otra ventana de Terminal.
 - Git
 
 ## Arrancar el servidor en tu Mac
@@ -23,7 +23,7 @@ pnpm install
 pnpm dev
 ```
 
-Sin configurar nada, el servidor usa una base de datos local (PGlite, un Postgres que corre dentro del propio servidor) en `apps/server/.datos-dev` y el token de acceso `desarrollo`. Escucha en <http://127.0.0.1:3000>.
+Sin configurar nada, el servidor usa una base de datos local (PGlite, un Postgres que corre dentro del propio servidor) en `apps/server/.datos-dev` y el token de acceso `desarrollo`. Escucha en <http://127.0.0.1:3000>: ábrelo en el navegador para ver la versión y las rutas disponibles.
 
 Para usar la base de datos de Neon, copia `apps/server/.env.example` como `apps/server/.env` y rellena `DATABASE_URL` y `API_TOKEN`. Las tablas se crean solas al arrancar.
 
@@ -43,6 +43,7 @@ curl "localhost:3000/notas?q=dentista" -H "Authorization: Bearer $TOKEN"
 
 | Método y ruta | Qué hace |
 | --- | --- |
+| `GET /` | Página de inicio con la versión y las rutas (no pide token) |
 | `GET /salud` | Dice si el servidor está vivo y qué versión ejecuta (no pide token) |
 | `GET /notas?q=&etiqueta=&limite=` | Lista las notas, de la más reciente a la más antigua; `q` busca en el texto y las etiquetas |
 | `GET /notas/:id` | Lee una nota |
@@ -62,6 +63,15 @@ pnpm build       # genera apps/server/dist
 
 pnpm version:nueva 0.2.0   # cambia la versión de todos los paquetes
 ```
+
+## Problemas frecuentes
+
+| Qué ves | Qué hacer |
+| --- | --- |
+| `zsh: command not found: pnpm` justo después de instalarlo | Ejecuta `source ~/.zshrc` o abre otra ventana de Terminal |
+| "El puerto 3000 ya está en uso" | El servidor ya está arrancado en otra ventana, o ese puerto lo usa otro programa. Ciérralo o pon `PUERTO=3001` en `apps/server/.env` |
+| `ruta_no_encontrada` | Esa dirección no existe. Abre `/` para ver las rutas disponibles |
+| `no_autorizado` | Falta el token. Añade la cabecera `Authorization: Bearer <token>` (en desarrollo, si no configuras uno, es `desarrollo`) |
 
 ## Estructura
 

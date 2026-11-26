@@ -38,5 +38,18 @@ async function cerrar(senal: string) {
 process.once('SIGINT', () => void cerrar('SIGINT'));
 process.once('SIGTERM', () => void cerrar('SIGTERM'));
 
-await app.listen({ port: config.puerto, host: config.host });
+try {
+  await app.listen({ port: config.puerto, host: config.host });
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
+    console.error(
+      `\nEl puerto ${config.puerto} ya está en uso. Seguramente el servidor ya está arrancado en otra ventana de Terminal, o ese puerto lo usa otro programa.` +
+        '\nCierra el otro o usa otro puerto: pon, por ejemplo, PUERTO=3001 en apps/server/.env\n',
+    );
+  } else {
+    console.error('No se pudo arrancar el servidor:', error);
+  }
+  await conexion.cerrar();
+  process.exit(1);
+}
 app.log.info(`Base de datos: ${conexion.descripcion}`);
