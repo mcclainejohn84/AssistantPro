@@ -1,0 +1,27 @@
+# Normas para Claude en este repositorio
+
+## El proyecto
+
+Asistente personal: notas, citas y recordatorios desde cualquier dispositivo, con los mismos datos en el Mac y en el PC. Requisitos y plan: https://claude.ai/artifact/4eT2iK1nj6NBtEd16HR2AC
+
+Claude programa; el usuario decide qué se construye y cómo, y prueba cada cambio en su Mac.
+
+## En cada cambio, sin excepción
+
+1. Sube la versión con `pnpm version:nueva X.Y.Z` (SemVer, una sola versión para todo el proyecto):
+   - hito completado → versión menor (0.2.0, 0.3.0…)
+   - corrección o mejora pequeña → último número (0.1.2)
+   - 1.0.0 cuando el prototipo se use a diario durante dos semanas
+2. Añade la entrada de la versión en `CHANGELOG.md` (Añadido, Cambiado, Corregido, Eliminado).
+3. Actualiza `ESTADO.md`: versión actual y fecha, tabla de hitos, qué funciona, limitaciones y siguiente paso.
+4. Actualiza `README.md` si cambia cómo se instala, se arranca, se configura o se usa.
+5. Pasa `pnpm test` (incluye `pnpm version:comprobar`) y `pnpm typecheck`.
+6. Haz un commit con el mensaje en español y crea la etiqueta anotada `vX.Y.Z`.
+
+## Convenciones
+
+- Código, comentarios, mensajes de error y documentación en español.
+- TypeScript estricto. Las validaciones compartidas viven en `packages/shared` con Zod.
+- Si cambia el esquema (`apps/server/src/db/schema.ts`), genera la migración con `pnpm --filter @asistente/server db:generar`. No edites migraciones que ya estén en una versión publicada.
+- Nunca subas `.env`, claves ni tokens.
+- Las pruebas usan PGlite en memoria: no necesitan base de datos externa.

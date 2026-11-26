@@ -2,16 +2,13 @@
 
 Asistente para apuntar notas, citas y recordatorios desde cualquier dispositivo, con los mismos datos en el Mac y en el PC. Los requisitos y el plan están en el documento del proyecto ("Asistente personal — Requisitos", pestaña "Plan del prototipo").
 
-## Estado
+## Versión y estado
 
-| Hito | Contenido | Estado |
-| --- | --- | --- |
-| 0 | Estructura del repositorio y configuración común | Hecho |
-| 1 | Servidor, esquema de datos y API de notas | Hecho |
-| 2 | Intérprete con Claude | Pendiente |
-| 3 | App de escritorio (Electron) | Pendiente |
-| 4 | Sincronización en tiempo real | Pendiente |
-| 5 | Google Calendar, recordatorios y despliegue | Pendiente |
+- **Versión actual, qué funciona y qué falta:** [ESTADO.md](ESTADO.md)
+- **Historial de cambios:** [CHANGELOG.md](CHANGELOG.md)
+- **Normas de trabajo en cada cambio:** [CLAUDE.md](CLAUDE.md)
+
+El proyecto tiene una sola versión para todos sus paquetes y sigue SemVer: cada hito completado sube la versión menor (0.2.0, 0.3.0…), cada corrección sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario. Cada versión tiene su etiqueta en Git (`v0.1.1`), y el servidor la dice en `GET /salud`.
 
 ## Qué necesitas en el Mac
 
@@ -46,7 +43,7 @@ curl "localhost:3000/notas?q=dentista" -H "Authorization: Bearer $TOKEN"
 
 | Método y ruta | Qué hace |
 | --- | --- |
-| `GET /salud` | Comprueba que el servidor está vivo (no pide token) |
+| `GET /salud` | Dice si el servidor está vivo y qué versión ejecuta (no pide token) |
 | `GET /notas?q=&etiqueta=&limite=` | Lista las notas, de la más reciente a la más antigua; `q` busca en el texto y las etiquetas |
 | `GET /notas/:id` | Lee una nota |
 | `POST /notas` | Crea una nota: `{ texto, etiquetas?, id? }` |
@@ -59,15 +56,18 @@ Si envías `version` al editar o borrar y la nota ha cambiado entretanto, el ser
 ## Pruebas y comprobaciones
 
 ```bash
-pnpm test        # pruebas automáticas (usan una base de datos en memoria)
+pnpm test        # comprueba la versión y pasa las pruebas (con una base de datos en memoria)
 pnpm typecheck   # comprobación de tipos
 pnpm build       # genera apps/server/dist
+
+pnpm version:nueva 0.2.0   # cambia la versión de todos los paquetes
 ```
 
 ## Estructura
 
 ```text
 asistente/
+├── scripts/             herramientas del proyecto (versiones)
 ├── apps/
 │   ├── server/          servidor: API, sincronización y, más adelante, intérprete y recordatorios
 │   │   ├── src/db/      esquema de datos y conexión

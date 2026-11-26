@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { asc } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Nota } from '@asistente/shared';
+import paquete from '../package.json' with { type: 'json' };
 import { cambios } from '../src/db/schema';
 import { crearEntorno, type Entorno } from './entorno';
 
@@ -26,10 +27,10 @@ async function cambiosDe(registroId: string) {
 }
 
 describe('acceso', () => {
-  it('/salud responde sin token', async () => {
+  it('/salud responde sin token y dice la versión', async () => {
     const respuesta = await entorno.app.inject({ method: 'GET', url: '/salud' });
     expect(respuesta.statusCode).toBe(200);
-    expect(respuesta.json()).toEqual({ estado: 'ok' });
+    expect(respuesta.json()).toEqual({ estado: 'ok', version: paquete.version });
   });
 
   it('rechaza peticiones sin token o con un token incorrecto', async () => {

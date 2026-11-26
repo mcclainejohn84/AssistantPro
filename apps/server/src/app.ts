@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyServerOptions, type onRequestAsyncHookHandler } from 'fastify';
+import paquete from '../package.json' with { type: 'json' };
 import { rutasCambios } from './cambios/rutas';
 import type { BaseDeDatos } from './db/conexion';
 import { ErrorApi } from './errores';
@@ -40,8 +41,8 @@ export function construirApp({ db, apiToken, logger = false }: OpcionesApp): Fas
     }),
   );
 
-  // Pública: sirve para comprobar que el servidor está vivo.
-  app.get('/salud', async () => ({ estado: 'ok' }));
+  // Pública: sirve para comprobar que el servidor está vivo y qué versión ejecuta.
+  app.get('/salud', async () => ({ estado: 'ok', version: paquete.version }));
 
   // Todo lo demás exige el token de acceso.
   app.register(async (privado) => {
