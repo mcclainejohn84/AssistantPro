@@ -2,6 +2,15 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.1.3] - 2026-11-26
+
+### Cambiado
+- El servidor escucha por defecto en el puerto 3050, en vez del 3000, que lo usan otras aplicaciones. Documentación y ejemplos actualizados.
+- Si `PUERTO` está vacío en el `.env`, se usa el puerto por defecto en lugar de dar error.
+
+### Añadido
+- Pruebas de la configuración del puerto.
+
 ## [0.1.2] - 2026-11-26
 
 ### Añadido

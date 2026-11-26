@@ -1,5 +1,8 @@
 import path from 'node:path';
 
+/** Puerto por defecto. El 3000 se evita porque lo usan otras aplicaciones del usuario. */
+export const PUERTO_POR_DEFECTO = 3050;
+
 export interface Config {
   puerto: number;
   host: string;
@@ -24,7 +27,7 @@ export function leerConfig(entorno: NodeJS.ProcessEnv = process.env): Config {
     console.warn('Aviso: API_TOKEN no está configurado; en desarrollo se usa el token "desarrollo".');
   }
 
-  const puerto = Number(entorno.PUERTO ?? 3000);
+  const puerto = Number(entorno.PUERTO?.trim() || PUERTO_POR_DEFECTO);
   if (!Number.isInteger(puerto) || puerto <= 0) {
     throw new Error(`PUERTO no es válido: ${entorno.PUERTO}`);
   }

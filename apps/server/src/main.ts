@@ -44,7 +44,7 @@ try {
   if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
     console.error(
       `\nEl puerto ${config.puerto} ya está en uso. Seguramente el servidor ya está arrancado en otra ventana de Terminal, o ese puerto lo usa otro programa.` +
-        '\nCierra el otro o usa otro puerto: pon, por ejemplo, PUERTO=3001 en apps/server/.env\n',
+        '\nCierra el otro o usa otro puerto: pon, por ejemplo, PUERTO=3051 en apps/server/.env\n',
     );
   } else {
     console.error('No se pudo arrancar el servidor:', error);

@@ -23,7 +23,7 @@ pnpm install
 pnpm dev
 ```
 
-Sin configurar nada, el servidor usa una base de datos local (PGlite, un Postgres que corre dentro del propio servidor) en `apps/server/.datos-dev` y el token de acceso `desarrollo`. Escucha en <http://127.0.0.1:3000>: ábrelo en el navegador para ver la versión y las rutas disponibles.
+Sin configurar nada, el servidor usa una base de datos local (PGlite, un Postgres que corre dentro del propio servidor) en `apps/server/.datos-dev` y el token de acceso `desarrollo`. Escucha en <http://127.0.0.1:3050>: ábrelo en el navegador para ver la versión y las rutas disponibles.
 
 Para usar la base de datos de Neon, copia `apps/server/.env.example` como `apps/server/.env` y rellena `DATABASE_URL` y `API_TOKEN`. Las tablas se crean solas al arrancar.
 
@@ -33,12 +33,12 @@ Para usar la base de datos de Neon, copia `apps/server/.env.example` como `apps/
 TOKEN=desarrollo
 
 # Crear una nota
-curl -X POST localhost:3000/notas \
+curl -X POST localhost:3050/notas \
   -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"texto": "Dentista el martes a las 17:30", "etiquetas": ["salud"]}'
 
 # Buscar
-curl "localhost:3000/notas?q=dentista" -H "Authorization: Bearer $TOKEN"
+curl "localhost:3050/notas?q=dentista" -H "Authorization: Bearer $TOKEN"
 ```
 
 | Método y ruta | Qué hace |
@@ -69,7 +69,7 @@ pnpm version:nueva 0.2.0   # cambia la versión de todos los paquetes
 | Qué ves | Qué hacer |
 | --- | --- |
 | `zsh: command not found: pnpm` justo después de instalarlo | Ejecuta `source ~/.zshrc` o abre otra ventana de Terminal |
-| "El puerto 3000 ya está en uso" | El servidor ya está arrancado en otra ventana, o ese puerto lo usa otro programa. Ciérralo o pon `PUERTO=3001` en `apps/server/.env` |
+| "El puerto 3050 ya está en uso" | El servidor ya está arrancado en otra ventana, o ese puerto lo usa otro programa. Ciérralo o pon `PUERTO=3051` en `apps/server/.env` |
 | `ruta_no_encontrada` | Esa dirección no existe. Abre `/` para ver las rutas disponibles |
 | `no_autorizado` | Falta el token. Añade la cabecera `Authorization: Bearer <token>` (en desarrollo, si no configuras uno, es `desarrollo`) |
 

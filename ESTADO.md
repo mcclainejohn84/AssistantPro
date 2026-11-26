@@ -1,8 +1,8 @@
 # Estado del proyecto
 
-Versión actual: 0.1.2 (26 de noviembre de 2026)
+Versión actual: 0.1.3 (26 de noviembre de 2026)
 
-El servidor ya guarda, busca, edita y borra notas, y anota cada cambio para la sincronización. Todavía no hay app ni intérprete: por ahora se prueba con peticiones a la API (ver README), y la página de inicio (`http://127.0.0.1:3000`) muestra la versión y las rutas disponibles.
+El servidor ya guarda, busca, edita y borra notas, y anota cada cambio para la sincronización. Todavía no hay app ni intérprete: por ahora se prueba con peticiones a la API (ver README), y la página de inicio (`http://127.0.0.1:3050`) muestra la versión y las rutas disponibles.
 
 ## Hitos
 
@@ -24,7 +24,8 @@ El servidor ya guarda, busca, edita y borra notas, y anota cada cambio para la s
 - `GET /salud` dice si el servidor está vivo y qué versión ejecuta.
 - Página de inicio en `/`: en el navegador muestra la versión y las rutas de la API.
 - Si el puerto está ocupado, el servidor lo explica y dice cómo cambiarlo.
-- 28 pruebas automáticas.
+- El servidor escucha por defecto en el puerto 3050.
+- 32 pruebas automáticas.
 
 ## Limitaciones conocidas
 

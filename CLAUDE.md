@@ -24,4 +24,5 @@ Claude programa; el usuario decide qué se construye y cómo, y prueba cada camb
 - TypeScript estricto. Las validaciones compartidas viven en `packages/shared` con Zod.
 - Si cambia el esquema (`apps/server/src/db/schema.ts`), genera la migración con `pnpm --filter @asistente/server db:generar`. No edites migraciones que ya estén en una versión publicada.
 - Nunca subas `.env`, claves ni tokens.
+- El servidor usa por defecto el puerto 3050. No uses el 3000 para nada del proyecto: lo ocupan otras aplicaciones del usuario.
 - Las pruebas usan PGlite en memoria: no necesitan base de datos externa.
