@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+
+# Claves y configuración local: nunca se suben
+.env
+.env.*
+!.env.example
+
+# Base de datos local de desarrollo
+.datos-dev/
+
+.DS_Store
+*.log
