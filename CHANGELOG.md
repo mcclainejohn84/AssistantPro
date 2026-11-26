@@ -2,6 +2,29 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.2.0] - 2026-11-26
+
+Prototipo completo para enseñar: la app de escritorio **AssistantPro**.
+
+### Añadido
+- App de escritorio (`apps/desktop`) con Electron, React y Tailwind para Mac y Windows, pensada para pantallas de 1080p o más. Secciones Inicio, Tareas, Calendario, Hábitos, Noticias, Notas, Progreso y Ajustes, y "Próximamente" para Mercados, Asistente IA, WhatsApp y App móvil.
+- Inicio: progreso del día, agenda con la hora actual, tareas y hábitos de hoy, noticias para ti, nivel, racha y actividad de la semana.
+- Tareas con vistas (hoy, próximas, todas, completadas), listas, prioridad, fecha y panel de detalle.
+- Calendario mensual con categorías y panel del día; eventos de día completo.
+- Hábitos (tareas diarias permanentes) con días de la semana, racha, mejor racha, cumplimiento a 30 días y mapa de 8 semanas.
+- Noticias de Google Noticias en español e inglés sobre los temas que elijas; titulares de ejemplo, marcados como tales, si no hay conexión.
+- Puntos, 9 niveles y 9 logros: cada tarea, hábito, evento o nota suma; +25 cada 7 días de racha. Avisos de puntos y celebración al subir de nivel.
+- Captura rápida (⌘K) que decide si una frase es tarea, evento, hábito o nota, con vista previa mientras escribes.
+- Datos de ejemplo en el primer arranque (seis semanas de historial) y botón para restablecerlos.
+- API nueva: `/tareas`, `/citas`, `/habitos`, `/intereses`, `/noticias`, `/progreso`, `/captura`, `/ajustes` y `/demo/restablecer`.
+- Migración `0001`: tablas de tareas, hábitos, registros de hábitos, temas, puntos y ajustes; los eventos ganan descripción, categoría y día completo.
+- `pnpm dev` arranca a la vez el servidor y la app; `pnpm dev:servidor` y `pnpm dev:app` los arrancan por separado. La app espera a que el servidor esté listo.
+- 44 pruebas nuevas (76 en total), entre ellas el intérprete de frases.
+
+### Cambiado
+- El proyecto se llama AssistantPro en la app y en la página de inicio del servidor.
+- Las notas suman puntos y pueden venir de una captura.
+
 ## [0.1.3] - 2026-11-26
 
 ### Cambiado

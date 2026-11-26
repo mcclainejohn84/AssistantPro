@@ -16,6 +16,32 @@ export const RUTAS: RutaPublicada[] = [
   { metodo: 'POST', ruta: '/notas', descripcion: 'Crea una nota', conToken: true },
   { metodo: 'PATCH', ruta: '/notas/:id', descripcion: 'Cambia el texto o las etiquetas de una nota', conToken: true },
   { metodo: 'DELETE', ruta: '/notas/:id', descripcion: 'Borra una nota', conToken: true },
+  { metodo: 'GET', ruta: '/tareas', descripcion: 'Lista tareas (?vista=hoy|proximas|pendientes|completadas|todas, ?lista=, ?q=)', conToken: true },
+  { metodo: 'GET', ruta: '/tareas/listas', descripcion: 'Listas de tareas con sus pendientes', conToken: true },
+  { metodo: 'GET', ruta: '/tareas/resumen', descripcion: 'Resumen de hoy: para hoy, atrasadas y completadas', conToken: true },
+  { metodo: 'POST', ruta: '/tareas', descripcion: 'Crea una tarea', conToken: true },
+  { metodo: 'PATCH', ruta: '/tareas/:id', descripcion: 'Cambia una tarea', conToken: true },
+  { metodo: 'POST', ruta: '/tareas/:id/completar', descripcion: 'Marca o desmarca una tarea (da o retira puntos)', conToken: true },
+  { metodo: 'DELETE', ruta: '/tareas/:id', descripcion: 'Borra una tarea', conToken: true },
+  { metodo: 'GET', ruta: '/citas', descripcion: 'Eventos del calendario entre dos días (?desde=, ?hasta=)', conToken: true },
+  { metodo: 'POST', ruta: '/citas', descripcion: 'Crea un evento', conToken: true },
+  { metodo: 'PATCH', ruta: '/citas/:id', descripcion: 'Cambia un evento', conToken: true },
+  { metodo: 'DELETE', ruta: '/citas/:id', descripcion: 'Borra un evento', conToken: true },
+  { metodo: 'GET', ruta: '/habitos', descripcion: 'Hábitos diarios con rachas y cumplimiento', conToken: true },
+  { metodo: 'POST', ruta: '/habitos', descripcion: 'Crea un hábito', conToken: true },
+  { metodo: 'PATCH', ruta: '/habitos/:id', descripcion: 'Cambia o archiva un hábito', conToken: true },
+  { metodo: 'POST', ruta: '/habitos/:id/marcar', descripcion: 'Marca o desmarca un hábito en un día', conToken: true },
+  { metodo: 'DELETE', ruta: '/habitos/:id', descripcion: 'Borra un hábito', conToken: true },
+  { metodo: 'GET', ruta: '/intereses', descripcion: 'Temas de noticias que te interesan', conToken: true },
+  { metodo: 'POST', ruta: '/intereses', descripcion: 'Añade un tema', conToken: true },
+  { metodo: 'PATCH', ruta: '/intereses/:id', descripcion: 'Cambia o desactiva un tema', conToken: true },
+  { metodo: 'DELETE', ruta: '/intereses/:id', descripcion: 'Borra un tema', conToken: true },
+  { metodo: 'GET', ruta: '/noticias', descripcion: 'Noticias de tus temas en español e inglés (?idioma=, ?interes=)', conToken: true },
+  { metodo: 'GET', ruta: '/progreso', descripcion: 'Nivel, puntos, rachas y logros', conToken: true },
+  { metodo: 'POST', ruta: '/captura', descripcion: 'Captura rápida: interpreta una frase y crea lo que corresponda', conToken: true },
+  { metodo: 'GET', ruta: '/ajustes', descripcion: 'Ajustes (nombre)', conToken: true },
+  { metodo: 'PATCH', ruta: '/ajustes', descripcion: 'Cambia los ajustes', conToken: true },
+  { metodo: 'POST', ruta: '/demo/restablecer', descripcion: 'Borra todo y vuelve a cargar los datos de demostración', conToken: true },
   { metodo: 'GET', ruta: '/cambios', descripcion: 'Cambios posteriores a una secuencia, para sincronizar (?desde=, ?limite=)', conToken: true },
 ];
 
@@ -27,7 +53,7 @@ export const rutaInicio =
       if (peticion.headers.accept?.includes('text/html')) {
         return respuesta.type('text/html; charset=utf-8').send(paginaDeInicio(version));
       }
-      return { nombre: 'Asistente personal', version, estado: 'ok', rutas: RUTAS };
+      return { nombre: 'AssistantPro', version, estado: 'ok', rutas: RUTAS };
     });
   };
 
@@ -47,7 +73,7 @@ function paginaDeInicio(version: string): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Asistente personal</title>
+<title>AssistantPro</title>
 <style>
   :root { color-scheme: light dark; --fondo: #fafaf9; --texto: #1c1917; --suave: #78716c; --borde: #e7e5e4; --acento: #2563eb; }
   @media (prefers-color-scheme: dark) { :root { --fondo: #1c1917; --texto: #f5f5f4; --suave: #a8a29e; --borde: #44403c; --acento: #60a5fa; } }
@@ -66,7 +92,7 @@ function paginaDeInicio(version: string): string {
 </head>
 <body>
 <main>
-  <h1>Asistente personal</h1>
+  <h1>AssistantPro</h1>
   <p class="version">Servidor en marcha · versión ${escaparHtml(version)}</p>
   <div class="tabla">
     <table>

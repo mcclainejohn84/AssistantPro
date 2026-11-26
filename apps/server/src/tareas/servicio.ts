@@ -1,0 +1,191 @@
+import { and, asc, desc, eq, gt, gte, ilike, isNotNull, lte, or, sql, type SQL } from 'drizzle-orm';
+import {
+  desdeFechaLocal,
+  fechaLocal,
+  PUNTOS,
+  sumarDias,
+  type Recompensa,
+  type Tarea,
+  type TareaCrear,
+  type TareaEditar,
+  type TareasConsulta,
+} from '@asistente/shared';
+import type { BaseDeDatos } from '../db/conexion';
+import { tareas } from '../db/schema';
+import { otorgarPuntos, recompensaDesde, retirarPuntos, xpTotal } from '../progreso/puntos';
+import { camposComunes, tablaSincronizada, type Contexto } from '../sincronizado';
+
+const tabla = tablaSincronizada(tareas, 'tareas', 'La tarea');
+
+type FilaTarea = typeof tareas.$inferSelect;
+
+export function aTarea(fila: FilaTarea): Tarea {
+  return {
+    ...camposComunes(fila),
+    titulo: fila.titulo,
+    descripcion: fila.descripcion,
+    lista: fila.lista,
+    prioridad: fila.prioridad,
+    fechaLimite: fila.fechaLimite,
+    completada: fila.completada,
+    completadaEn: fila.completadaEn?.toISOString() ?? null,
+    capturaId: fila.capturaId,
+  };
+}
+
+const ordenPrioridad = sql`case ${tareas.prioridad} when 'alta' then 0 when 'media' then 1 else 2 end`;
+
+export async function listarTareas(db: BaseDeDatos, consulta: TareasConsulta, ahora = new Date()): Promise<Tarea[]> {
+  const hoy = fechaLocal(ahora);
+  const condiciones: (SQL | undefined)[] = [eq(tareas.borrado, false)];
+
+  switch (consulta.vista) {
+    case 'hoy':
+      condiciones.push(
+        or(
+          and(eq(tareas.completada, false), lte(tareas.fechaLimite, hoy)),
+          and(eq(tareas.completada, true), gte(tareas.completadaEn, desdeFechaLocal(hoy))),
+        ),
+      );
+      break;
+    case 'proximas':
+      condiciones.push(eq(tareas.completada, false), gt(tareas.fechaLimite, hoy));
+      break;
+    case 'pendientes':
+      condiciones.push(eq(tareas.completada, false));
+      break;
+    case 'completadas':
+      condiciones.push(eq(tareas.completada, true));
+      break;
+    case 'todas':
+      break;
+  }
+  if (consulta.lista) condiciones.push(eq(tareas.lista, consulta.lista));
+  if (consulta.q) condiciones.push(ilike(tareas.titulo, `%${consulta.q.replace(/[\\%_]/g, '\\$&')}%`));
+
+  const orden =
+    consulta.vista === 'completadas'
+      ? [desc(tareas.completadaEn)]
+      : [
+          asc(tareas.completada),
+          sql`${tareas.fechaLimite} asc nulls last`,
+          ordenPrioridad,
+          asc(tareas.creadoEn),
+        ];
+
+  const filas = await db
+    .select()
+    .from(tareas)
+    .where(and(...condiciones))
+    .orderBy(...orden)
+    .limit(consulta.vista === 'completadas' || consulta.vista === 'todas' ? 300 : 500);
+  return filas.map(aTarea);
+}
+
+/** Listas con su número de tareas pendientes, para el menú de la sección de tareas. */
+export async function listarListas(db: BaseDeDatos): Promise<{ lista: string; pendientes: number }[]> {
+  const filas = await db
+    .select({
+      lista: tareas.lista,
+      pendientes: sql<string>`count(*) filter (where ${tareas.completada} = false)`,
+    })
+    .from(tareas)
+    .where(eq(tareas.borrado, false))
+    .groupBy(tareas.lista)
+    .orderBy(asc(tareas.lista));
+  return filas.map((fila) => ({ lista: fila.lista, pendientes: Number(fila.pendientes) }));
+}
+
+/** Cuántas tareas pendientes vencen hoy o están atrasadas, y cuántas se han completado hoy. */
+export async function resumenDeHoy(db: BaseDeDatos, ahora = new Date()) {
+  const hoy = fechaLocal(ahora);
+  const [fila] = await db
+    .select({
+      paraHoy: sql<string>`count(*) filter (where ${tareas.completada} = false and ${tareas.fechaLimite} = ${hoy})`,
+      atrasadas: sql<string>`count(*) filter (where ${tareas.completada} = false and ${tareas.fechaLimite} < ${hoy})`,
+      completadasHoy: sql<string>`count(*) filter (where ${tareas.completada} = true and ${tareas.completadaEn} >= ${desdeFechaLocal(hoy).toISOString()})`,
+      pendientes: sql<string>`count(*) filter (where ${tareas.completada} = false)`,
+      estaSemana: sql<string>`count(*) filter (where ${tareas.completada} = false and ${tareas.fechaLimite} between ${hoy} and ${sumarDias(hoy, 6)})`,
+    })
+    .from(tareas)
+    .where(and(eq(tareas.borrado, false)));
+  return {
+    paraHoy: Number(fila?.paraHoy ?? 0),
+    atrasadas: Number(fila?.atrasadas ?? 0),
+    completadasHoy: Number(fila?.completadasHoy ?? 0),
+    pendientes: Number(fila?.pendientes ?? 0),
+    estaSemana: Number(fila?.estaSemana ?? 0),
+  };
+}
+
+export async function crearTarea(db: BaseDeDatos, datos: TareaCrear, contexto: Contexto, capturaId?: string) {
+  return db.transaction(async (tx) => {
+    const fila = await tabla.crear(
+      tx,
+      {
+        id: datos.id,
+        titulo: datos.titulo,
+        descripcion: datos.descripcion ?? null,
+        lista: datos.lista,
+        prioridad: datos.prioridad,
+        fechaLimite: datos.fechaLimite ?? null,
+        capturaId: capturaId ?? null,
+      },
+      contexto,
+    );
+    return aTarea(fila);
+  });
+}
+
+export async function editarTarea(db: BaseDeDatos, id: string, datos: TareaEditar, contexto: Contexto) {
+  const { version, ...cambios } = datos;
+  return db.transaction(async (tx) => aTarea(await tabla.actualizar(tx, id, version, cambios, contexto)));
+}
+
+export async function borrarTarea(db: BaseDeDatos, id: string, version: number | undefined, contexto: Contexto) {
+  await db.transaction((tx) => tabla.borrar(tx, id, version, contexto));
+}
+
+/** Marca o desmarca una tarea. Completarla da puntos; desmarcarla los retira. */
+export async function completarTarea(
+  db: BaseDeDatos,
+  id: string,
+  completada: boolean,
+  contexto: Contexto,
+): Promise<{ tarea: Tarea; recompensa: Recompensa }> {
+  return db.transaction(async (tx) => {
+    const actual = await tabla.obtener(tx, id);
+    const xpAntes = await xpTotal(tx);
+    if (actual.completada === completada) {
+      return { tarea: aTarea(actual), recompensa: await recompensaDesde(tx, xpAntes) };
+    }
+
+    const fila = await tabla.actualizar(
+      tx,
+      id,
+      undefined,
+      { completada, completadaEn: completada ? new Date() : null },
+      contexto,
+    );
+    if (completada) {
+      await otorgarPuntos(tx, {
+        tipo: 'tarea',
+        puntos: PUNTOS.tarea[fila.prioridad],
+        descripcion: `Tarea completada: ${fila.titulo}`,
+        referenciaId: fila.id,
+      });
+    } else {
+      await retirarPuntos(tx, fila.id, ['tarea']);
+    }
+    return { tarea: aTarea(fila), recompensa: await recompensaDesde(tx, xpAntes) };
+  });
+}
+
+/** Tareas completadas (para estadísticas y logros). */
+export async function contarCompletadas(db: BaseDeDatos): Promise<number> {
+  const [fila] = await db
+    .select({ total: sql<string>`count(*)` })
+    .from(tareas)
+    .where(and(eq(tareas.borrado, false), eq(tareas.completada, true), isNotNull(tareas.completadaEn)));
+  return Number(fila?.total ?? 0);
+}

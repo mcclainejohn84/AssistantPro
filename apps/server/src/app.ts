@@ -2,19 +2,34 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyServerOptions, type onRequestAsyncHookHandler } from 'fastify';
 import paquete from '../package.json' with { type: 'json' };
 import { rutasCambios } from './cambios/rutas';
+import { rutasCitas } from './citas/rutas';
 import type { BaseDeDatos } from './db/conexion';
 import { ErrorApi } from './errores';
+import { rutasHabitos } from './habitos/rutas';
 import { rutaInicio } from './inicio';
+import { rutasIntereses } from './intereses/rutas';
 import { rutasNotas } from './notas/rutas';
+import { rutasNoticias } from './noticias/rutas';
+import { crearServicioNoticias, type ServicioNoticias } from './noticias/servicio';
+import { rutasProgreso } from './progreso/rutas';
+import { rutasTareas } from './tareas/rutas';
+import { rutasVarias } from './varias/rutas';
 
 interface OpcionesApp {
   db: BaseDeDatos;
   apiToken: string;
   logger?: FastifyServerOptions['logger'];
+  /** Se puede sustituir en las pruebas para no depender de internet. */
+  noticias?: ServicioNoticias;
 }
 
 /** Construye el servidor sin ponerlo a escuchar (así las pruebas lo usan directamente). */
-export function construirApp({ db, apiToken, logger = false }: OpcionesApp): FastifyInstance {
+export function construirApp({
+  db,
+  apiToken,
+  logger = false,
+  noticias = crearServicioNoticias(),
+}: OpcionesApp): FastifyInstance {
   const app = Fastify({ logger });
 
   app.setErrorHandler((error, peticion, respuesta) => {
@@ -50,6 +65,13 @@ export function construirApp({ db, apiToken, logger = false }: OpcionesApp): Fas
   app.register(async (privado) => {
     privado.addHook('onRequest', exigirToken(apiToken));
     await privado.register(rutasNotas(db));
+    await privado.register(rutasTareas(db));
+    await privado.register(rutasCitas(db));
+    await privado.register(rutasHabitos(db));
+    await privado.register(rutasIntereses(db));
+    await privado.register(rutasNoticias(db, noticias));
+    await privado.register(rutasProgreso(db));
+    await privado.register(rutasVarias(db));
     await privado.register(rutasCambios(db));
   });
 

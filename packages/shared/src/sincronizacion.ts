@@ -1,7 +1,16 @@
 import { z } from 'zod';
 
 /** Tablas cuyos registros se copian a todos los dispositivos. */
-export const TABLAS_SINCRONIZADAS = ['capturas', 'notas', 'recordatorios', 'citas'] as const;
+export const TABLAS_SINCRONIZADAS = [
+  'capturas',
+  'notas',
+  'recordatorios',
+  'citas',
+  'tareas',
+  'habitos',
+  'habito_registros',
+  'intereses',
+] as const;
 export type TablaSincronizada = (typeof TABLAS_SINCRONIZADAS)[number];
 
 /** Qué le ha pasado a un registro. */

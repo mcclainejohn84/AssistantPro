@@ -1,0 +1,205 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', monospace;
+
+  /* Bitácora: tinta cálida casi negra, papel cálido para el texto y ámbar de llama como acento */
+  --color-fondo: #12110f;
+  --color-lateral: #0e0d0c;
+  --color-panel: #1a1816;
+  --color-elevado: #221f1c;
+  --color-hover: #2a2723;
+  --color-borde: #2f2c27;
+  --color-linea: #252320;
+  --color-tinta: #f4efe6;
+  --color-tinta-2: #b4ac9f;
+  --color-tinta-3: #7a746b;
+  --color-acento: #ffb547;
+  --color-acento-2: #ff8a3d;
+  --color-peligro: #ff7b6b;
+
+  --color-verde: #7fd6a1;
+  --color-azul: #7fb2ff;
+  --color-violeta: #b9a1ff;
+  --color-ambar: #ffc56b;
+  --color-rosa: #ff91b3;
+  --color-turquesa: #63d3cf;
+
+  --animate-aparecer: aparecer 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-subir: subir 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-latido: latido 1.8s ease-in-out infinite;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes subir {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.92);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes latido {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes marcar {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes chispa {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) rotate(var(--giro));
+  }
+}
+
+@keyframes brillo {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-fondo);
+    color: var(--color-tinta);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'ss01', 'cv11';
+    overflow: hidden;
+  }
+
+  /* Grano muy suave: da textura de papel al fondo */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 100;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-acento) 35%, transparent);
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+
+  input[type='date'],
+  input[type='time'] {
+    color-scheme: dark;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #3a362f transparent;
+  }
+}
+
+@layer components {
+  .titulo-display {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    letter-spacing: -0.01em;
+  }
+
+  .cifra {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .arrastrable {
+    -webkit-app-region: drag;
+  }
+
+  .no-arrastrable {
+    -webkit-app-region: no-drag;
+  }
+
+  .tarjeta {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--color-panel) 100%, white 1.5%), var(--color-panel));
+    border: 1px solid var(--color-linea);
+    border-radius: 18px;
+  }
+
+  .entrada {
+    background: var(--color-fondo);
+    border: 1px solid var(--color-borde);
+    border-radius: 12px;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+
+  .entrada:focus {
+    border-color: color-mix(in oklab, var(--color-acento) 70%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-acento) 15%, transparent);
+  }
+
+  .entrada::placeholder {
+    color: var(--color-tinta-3);
+  }
+}

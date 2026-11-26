@@ -11,6 +11,8 @@ export interface Config {
   databaseUrl: string | undefined;
   datosDir: string;
   migracionesDir: string;
+  /** Cargar los datos de demostración en el primer arranque (DATOS_DEMO=no para desactivarlo). */
+  datosDemo: boolean;
   produccion: boolean;
 }
 
@@ -39,6 +41,7 @@ export function leerConfig(entorno: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: entorno.DATABASE_URL?.trim() || undefined,
     datosDir: path.resolve(entorno.DATOS_DIR?.trim() || '.datos-dev'),
     migracionesDir: path.resolve(entorno.MIGRACIONES_DIR?.trim() || 'drizzle'),
+    datosDemo: entorno.DATOS_DEMO?.trim().toLowerCase() !== 'no',
     produccion,
   };
 }

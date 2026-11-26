@@ -1,6 +1,7 @@
 import { construirApp } from './app';
 import { cargarArchivoEnv, leerConfig } from './config';
 import { abrirBaseDeDatos, type ConexionAbierta } from './db/conexion';
+import { cargarDemoSiHaceFalta } from './demo/cargar';
 
 cargarArchivoEnv();
 const config = leerConfig();
@@ -16,6 +17,10 @@ try {
   console.error('No se pudo abrir la base de datos. Revisa DATABASE_URL en el archivo .env.');
   console.error(error);
   process.exit(1);
+}
+
+if (config.datosDemo && (await cargarDemoSiHaceFalta(conexion.db))) {
+  console.log('Primer arranque: datos de demostración cargados (se pueden restablecer desde Ajustes).');
 }
 
 const app = construirApp({

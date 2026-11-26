@@ -17,7 +17,7 @@ describe('página de inicio', () => {
     const respuesta = await entorno.app.inject({ method: 'GET', url: '/' });
     expect(respuesta.statusCode).toBe(200);
     expect(respuesta.json()).toMatchObject({
-      nombre: 'Asistente personal',
+      nombre: 'AssistantPro',
       version: paquete.version,
       estado: 'ok',
     });
@@ -32,7 +32,7 @@ describe('página de inicio', () => {
     });
     expect(respuesta.statusCode).toBe(200);
     expect(respuesta.headers['content-type']).toContain('text/html');
-    expect(respuesta.body).toContain('Asistente personal');
+    expect(respuesta.body).toContain('AssistantPro');
     expect(respuesta.body).toContain(`versión ${paquete.version}`);
     expect(respuesta.body).toContain('/notas/:id');
   });

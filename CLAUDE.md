@@ -2,7 +2,7 @@
 
 ## El proyecto
 
-Asistente personal: notas, citas y recordatorios desde cualquier dispositivo, con los mismos datos en el Mac y en el PC. Requisitos y plan: https://claude.ai/artifact/4eT2iK1nj6NBtEd16HR2AC
+AssistantPro, un asistente personal: tareas, calendario, hábitos, noticias y notas desde cualquier dispositivo, con los mismos datos en el Mac y en el PC. Requisitos y plan: https://claude.ai/artifact/4eT2iK1nj6NBtEd16HR2AC
 
 Claude programa; el usuario decide qué se construye y cómo, y prueba cada cambio en su Mac.
 
@@ -26,3 +26,7 @@ Claude programa; el usuario decide qué se construye y cómo, y prueba cada camb
 - Nunca subas `.env`, claves ni tokens.
 - El servidor usa por defecto el puerto 3050. No uses el 3000 para nada del proyecto: lo ocupan otras aplicaciones del usuario.
 - Las pruebas usan PGlite en memoria: no necesitan base de datos externa.
+- La app de escritorio (`apps/desktop`) nunca guarda el token en la interfaz: todas las llamadas pasan por el proceso principal (`window.asistente.api`).
+- Los colores, tipografías y animaciones de la app viven en `apps/desktop/src/renderer/src/app.css` (`@theme`). Usa esas variables, no colores sueltos.
+- Si añades datos o funciones nuevas, actualiza los datos de ejemplo (`apps/server/src/demo/cargar.ts`) para que se vean en la demo.
+- Cada ruta nueva va también en la lista de `apps/server/src/inicio.ts` (una prueba lo comprueba).

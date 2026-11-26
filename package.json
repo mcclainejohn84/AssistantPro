@@ -1,6 +1,6 @@
 {
   "name": "asistente",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.0",
@@ -8,7 +8,9 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "dev": "pnpm --filter @asistente/server dev",
+    "dev": "pnpm --parallel --filter @asistente/server --filter @asistente/desktop dev",
+    "dev:servidor": "pnpm --filter @asistente/server dev",
+    "dev:app": "pnpm --filter @asistente/desktop dev",
     "build": "pnpm -r build",
     "test": "node scripts/version.mjs --comprobar && pnpm -r test",
     "typecheck": "pnpm -r typecheck",

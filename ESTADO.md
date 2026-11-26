@@ -1,8 +1,10 @@
 # Estado del proyecto
 
-Versión actual: 0.1.3 (26 de noviembre de 2026)
+Versión actual: 0.2.0 (26 de noviembre de 2026)
 
-El servidor ya guarda, busca, edita y borra notas, y anota cada cambio para la sincronización. Todavía no hay app ni intérprete: por ahora se prueba con peticiones a la API (ver README), y la página de inicio (`http://127.0.0.1:3050`) muestra la versión y las rutas disponibles.
+**AssistantPro** ya es un prototipo completo para enseñar: una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, noticias en español e inglés, notas y un sistema de puntos y niveles. La primera vez que arranca carga datos de ejemplo (seis semanas de historial) para que todo se vea vivo desde el primer minuto. Se arranca con `pnpm dev`.
+
+Es un prototipo: todo funciona y se guarda, pero de momento en local, en un solo ordenador.
 
 ## Hitos
 
@@ -10,33 +12,48 @@ El servidor ya guarda, busca, edita y borra notas, y anota cada cambio para la s
 | --- | --- | --- | --- |
 | 0 | Estructura del repositorio | Hecho | 0.1.0 |
 | 1 | Servidor, esquema de datos y API de notas | Hecho | 0.1.0 |
-| 2 | Intérprete con Claude | Siguiente | 0.2.0 |
-| 3 | App de escritorio para Mac y Windows | Pendiente | 0.3.0 |
-| 4 | Sincronización en tiempo real | Pendiente | 0.4.0 |
-| 5 | Google Calendar, recordatorios y despliegue | Pendiente | 0.5.0 |
+| 2 | Prototipo para enseñar: app de escritorio, tareas, calendario, hábitos, noticias, notas, puntos y niveles | Hecho | 0.2.0 |
+| 3 | Intérprete con Claude: entender cualquier frase y preguntar al asistente | Siguiente | 0.3.0 |
+| 4 | Servidor en la nube y sincronización entre el Mac y el PC | Pendiente | 0.4.0 |
+| 5 | Google Calendar en los dos sentidos y recordatorios con aviso | Pendiente | 0.5.0 |
+| 6 | WhatsApp: apuntar por texto o voz y recibir el resumen diario | Pendiente | 0.6.0 |
+| 7 | App móvil | Pendiente | — |
 
 ## Qué funciona
 
-- API de notas: crear, leer, buscar en el texto y las etiquetas, editar y borrar (borrado lógico).
-- Control de versiones por registro: un cambio hecho sobre una versión antigua se rechaza con un conflicto, en vez de pisar el cambio de otro dispositivo.
-- Registro de cambios ordenado (`GET /cambios`), base de la sincronización entre dispositivos.
-- Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`.
-- `GET /salud` dice si el servidor está vivo y qué versión ejecuta.
-- Página de inicio en `/`: en el navegador muestra la versión y las rutas de la API.
-- Si el puerto está ocupado, el servidor lo explica y dice cómo cambiarlo.
-- El servidor escucha por defecto en el puerto 3050.
-- 32 pruebas automáticas.
+**App de escritorio (Mac y Windows, con Electron)**
+
+- **Inicio:** saludo, progreso del día, agenda de hoy con la hora actual, tareas y hábitos de hoy para marcar sin salir, noticias para ti, nivel, racha y gráfico de actividad.
+- **Tareas:** vistas Hoy, Próximas, Todas y Completadas; listas (Trabajo, Casa, Finanzas…); prioridad y fecha; atrasadas en rojo; panel de detalle para editar.
+- **Calendario:** mes completo con colores por categoría, panel del día, crear y editar eventos (también de día completo).
+- **Hábitos:** las tareas diarias permanentes ("15 minutos de ejercicio todos los días"), con días de la semana, racha, mejor racha, cumplimiento a 30 días y mapa de las últimas 8 semanas.
+- **Noticias:** titulares de Google Noticias sobre tus temas, en español y en inglés, con filtro por tema e idioma. Los temas se eligen en "Mis temas".
+- **Notas:** escribir, buscar y etiquetar con `#etiqueta`.
+- **Progreso:** 9 niveles, puntos por cada acción (tarea 5–15, hábito 10, evento 5, nota 2, +25 cada 7 días de racha), 9 logros y actividad reciente. Los avisos de puntos y la celebración al subir de nivel salen en toda la app.
+- **Captura rápida (⌘K):** escribes "Dentista el martes a las 17:30" y, mientras escribes, ves si será una tarea, un evento, un hábito o una nota, con la fecha ya entendida.
+- **Ajustes:** tu nombre, estado del servidor, restablecer los datos de ejemplo y atajos de teclado.
+- Atajos: ⌘K captura rápida, ⌘1…⌘8 cambian de sección.
+
+**Servidor**
+
+- API para notas, tareas, eventos, hábitos, temas de noticias, noticias, progreso, captura y ajustes (ver README).
+- Cada registro lleva versión y borrado lógico, y cada cambio se anota en un registro ordenado: la base de la futura sincronización entre dispositivos.
+- Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`. Las bases de datos de la 0.1.x se actualizan solas.
+- Datos de ejemplo en el primer arranque (`DATOS_DEMO=no` para no cargarlos).
+- 76 pruebas automáticas.
 
 ## Limitaciones conocidas
 
-- Hay un único token de acceso; el inicio de sesión por dispositivo llega en el hito 3.
-- La búsqueda no ignora los acentos: "ceramica" no encuentra "cerámica".
-- Recordatorios, citas y capturas ya tienen sus tablas, pero todavía no tienen API.
-- No está desplegado: de momento solo funciona en local.
+- **La captura rápida usa reglas, no IA:** entiende frases habituales en español ("mañana", "el martes a las 17:30", "todos los días", "urgente"), pero no cualquier frase. Claude llega en el hito 3.
+- **Noticias:** necesitan internet. Sin conexión se ven titulares de ejemplo, claramente marcados.
+- **Un solo ordenador:** el servidor corre en tu Mac; la sincronización con otros dispositivos llega en el hito 4.
+- Google Calendar, WhatsApp, Telegram, Mercados y la app móvil aparecen como "Próximamente".
+- La app no está firmada ni empaquetada como instalador: se arranca desde el código con `pnpm dev`.
+- Hay un único token de acceso; el inicio de sesión por dispositivo llega con la nube.
 
 ## Siguiente paso
 
-Hito 2, el intérprete: escribir en lenguaje natural ("dentista el martes a las 17:30") y que Claude lo convierta en una nota, una cita o un recordatorio. Antes hace falta:
+Probar el prototipo y decidir qué se queda, qué cambia y qué sobra. Después, hito 3 (Claude). Para empezarlo hace falta:
 
 - [ ] Un repositorio vacío en GitHub para subir el código.
 - [ ] Una clave de API de Claude, que irá en `apps/server/.env` y nunca en el código.

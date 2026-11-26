@@ -1,3 +1,11 @@
 // Tipos y validaciones que comparten el servidor y la app de escritorio.
 export * from './sincronizacion';
+export * from './fechas';
 export * from './notas';
+export * from './tareas';
+export * from './citas';
+export * from './habitos';
+export * from './noticias';
+export * from './progreso';
+export * from './captura';
+export * from './ajustes';

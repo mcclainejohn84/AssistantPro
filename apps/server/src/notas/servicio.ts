@@ -1,14 +1,13 @@
 import { and, arrayContains, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
-import type { Nota, NotaCrear, NotaEditar, NotasConsulta } from '@asistente/shared';
+import { PUNTOS, type Nota, type NotaCrear, type NotaEditar, type NotasConsulta } from '@asistente/shared';
 import { registrarCambio } from '../cambios/registro';
 import type { BaseDeDatos, Transaccion } from '../db/conexion';
 import { notas } from '../db/schema';
 import { conflictoDeVersion, ErrorApi, noEncontrado } from '../errores';
+import { otorgarPuntos } from '../progreso/puntos';
+import type { Contexto } from '../sincronizado';
 
-/** Quién hace el cambio. El dispositivo se rellenará a partir del hito 3. */
-export interface Contexto {
-  dispositivoId: string | null;
-}
+export type { Contexto };
 
 type FilaNota = typeof notas.$inferSelect;
 
@@ -68,11 +67,18 @@ export async function crearNota(
   db: BaseDeDatos,
   datos: NotaCrear,
   contexto: Contexto,
+  opciones: { capturaId?: string; creadoEn?: Date } = {},
 ): Promise<Nota> {
   return db.transaction(async (tx) => {
     const [fila] = await tx
       .insert(notas)
-      .values({ id: datos.id, texto: datos.texto, etiquetas: datos.etiquetas })
+      .values({
+        id: datos.id,
+        texto: datos.texto,
+        etiquetas: datos.etiquetas,
+        capturaId: opciones.capturaId ?? null,
+        ...(opciones.creadoEn && { creadoEn: opciones.creadoEn, modificadoEn: opciones.creadoEn }),
+      })
       .onConflictDoNothing({ target: notas.id })
       .returning();
     if (!fila) {
@@ -85,6 +91,13 @@ export async function crearNota(
       version: fila.version,
       operacion: 'crear',
       dispositivoId: contexto.dispositivoId,
+    });
+    await otorgarPuntos(tx, {
+      tipo: 'nota',
+      puntos: PUNTOS.nota,
+      descripcion: 'Nota guardada',
+      referenciaId: fila.id,
+      creadoEn: opciones.creadoEn,
     });
     return aNota(fila);
   });

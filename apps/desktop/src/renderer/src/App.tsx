@@ -1,0 +1,84 @@
+import { useEffect, useState } from 'react';
+import { BarraLateral } from './componentes/BarraLateral';
+import { CapturaRapida } from './componentes/CapturaRapida';
+import { SECCIONES, useSeccion, type Seccion } from './lib/navegacion';
+import { Ajustes } from './paginas/Ajustes';
+import { Calendario } from './paginas/Calendario';
+import { Habitos } from './paginas/Habitos';
+import { Inicio } from './paginas/Inicio';
+import { Notas } from './paginas/Notas';
+import { Noticias } from './paginas/Noticias';
+import { Progreso } from './paginas/Progreso';
+import { Tareas } from './paginas/Tareas';
+
+export interface PropsPagina {
+  onCapturar: () => void;
+}
+
+const PAGINAS: Record<Seccion, (props: PropsPagina) => React.ReactNode> = {
+  inicio: Inicio,
+  tareas: Tareas,
+  calendario: Calendario,
+  habitos: Habitos,
+  noticias: Noticias,
+  notas: Notas,
+  progreso: Progreso,
+  ajustes: Ajustes,
+};
+
+export function App() {
+  const [seccion, ir] = useSeccion();
+  const [capturaAbierta, setCapturaAbierta] = useState(false);
+  // Enlace directo a la captura con un texto: #/inicio?captura=Dentista%20el%20martes
+  const [textoInicial, setTextoInicial] = useState(
+    () => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('captura') ?? '',
+  );
+  useEffect(() => {
+    if (textoInicial) setCapturaAbierta(true);
+  }, [textoInicial]);
+
+  // Atajos: ⌘K captura rápida, ⌘1…⌘8 cambian de sección.
+  useEffect(() => {
+    const alPulsar = (evento: KeyboardEvent) => {
+      if (!(evento.metaKey || evento.ctrlKey)) return;
+      if (evento.key.toLowerCase() === 'k') {
+        evento.preventDefault();
+        setCapturaAbierta((abierta) => !abierta);
+        return;
+      }
+      const posicion = Number(evento.key);
+      const destino = SECCIONES[posicion - 1];
+      if (destino && posicion >= 1 && posicion <= SECCIONES.length) {
+        evento.preventDefault();
+        ir(destino);
+      }
+    };
+    window.addEventListener('keydown', alPulsar);
+    return () => window.removeEventListener('keydown', alPulsar);
+  }, [ir]);
+
+  const Pagina = PAGINAS[seccion];
+  return (
+    <div className="flex h-full">
+      <BarraLateral seccion={seccion} onIr={ir} />
+      <main className="relative min-w-0 flex-1 overflow-y-auto">
+        {/* Resplandor cálido en la parte superior */}
+        <div
+          className="pointer-events-none absolute top-0 right-0 left-0 h-[420px]"
+          style={{ background: 'radial-gradient(ellipse 70% 100% at 30% -20%, rgba(255,170,70,0.07), transparent 70%)' }}
+        />
+        <div key={seccion} className="relative mx-auto max-w-[1720px] pb-12">
+          <Pagina onCapturar={() => setCapturaAbierta(true)} />
+        </div>
+      </main>
+      <CapturaRapida
+        abierta={capturaAbierta}
+        textoInicial={textoInicial}
+        onCerrar={() => {
+          setCapturaAbierta(false);
+          setTextoInicial('');
+        }}
+      />
+    </div>
+  );
+}

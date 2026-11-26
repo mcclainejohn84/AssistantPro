@@ -2,14 +2,25 @@ import { sql } from 'drizzle-orm';
 import {
   bigserial,
   boolean,
+  date,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { Operacion, TablaSincronizada } from '@asistente/shared';
+import type {
+  CategoriaCita,
+  Color,
+  IconoHabito,
+  Operacion,
+  Prioridad,
+  TablaSincronizada,
+  TipoPuntos,
+} from '@asistente/shared';
 
 const marcaDeTiempo = (nombre: string) => timestamp(nombre, { withTimezone: true, mode: 'date' });
 
@@ -36,7 +47,7 @@ export const capturas = pgTable(
       .$type<'pendiente' | 'interpretada' | 'error'>()
       .notNull()
       .default('pendiente'),
-    resultadoTipo: text('resultado_tipo').$type<'nota' | 'recordatorio' | 'cita'>(),
+    resultadoTipo: text('resultado_tipo').$type<'nota' | 'recordatorio' | 'cita' | 'tarea' | 'habito'>(),
     resultadoId: uuid('resultado_id'),
     error: text('error'),
     dispositivoId: uuid('dispositivo_id'),
@@ -77,15 +88,102 @@ export const recordatorios = pgTable(
 );
 
 /** Enlace con los eventos de Google Calendar, que es quien manda en las citas. */
-export const citas = pgTable('citas', {
+export const citas = pgTable(
+  'citas',
+  {
+    ...camposSincronizados(),
+    /** Vacío hasta que la cita se crea en Google Calendar. */
+    googleEventoId: text('google_evento_id').unique(),
+    titulo: text('titulo').notNull(),
+    inicio: marcaDeTiempo('inicio').notNull(),
+    fin: marcaDeTiempo('fin').notNull(),
+    lugar: text('lugar'),
+    capturaId: uuid('captura_id').references(() => capturas.id),
+    descripcion: text('descripcion'),
+    categoria: text('categoria').$type<CategoriaCita>().notNull().default('personal'),
+    todoElDia: boolean('todo_el_dia').notNull().default(false),
+  },
+  (t) => [index('citas_inicio_idx').on(t.inicio)],
+);
+
+/** Lista de tareas pendientes (to-do). */
+export const tareas = pgTable(
+  'tareas',
+  {
+    ...camposSincronizados(),
+    titulo: text('titulo').notNull(),
+    descripcion: text('descripcion'),
+    lista: text('lista').notNull().default('Personal'),
+    prioridad: text('prioridad').$type<Prioridad>().notNull().default('media'),
+    /** Día límite (AAAA-MM-DD), sin hora. */
+    fechaLimite: date('fecha_limite', { mode: 'string' }),
+    completada: boolean('completada').notNull().default(false),
+    completadaEn: marcaDeTiempo('completada_en'),
+    capturaId: uuid('captura_id').references(() => capturas.id),
+  },
+  (t) => [index('tareas_pendientes_idx').on(t.completada, t.fechaLimite)],
+);
+
+/** Tareas diarias permanentes: hábitos que se repiten ciertos días de la semana. */
+export const habitos = pgTable('habitos', {
   ...camposSincronizados(),
-  /** Vacío hasta que la cita se crea en Google Calendar. */
-  googleEventoId: text('google_evento_id').unique(),
-  titulo: text('titulo').notNull(),
-  inicio: marcaDeTiempo('inicio').notNull(),
-  fin: marcaDeTiempo('fin').notNull(),
-  lugar: text('lugar'),
-  capturaId: uuid('captura_id').references(() => capturas.id),
+  nombre: text('nombre').notNull(),
+  objetivo: text('objetivo'),
+  icono: text('icono').$type<IconoHabito>().notNull().default('heart'),
+  color: text('color').$type<Color>().notNull().default('verde'),
+  /** Días de la semana en que toca (1 = lunes … 7 = domingo). */
+  dias: integer('dias')
+    .array()
+    .notNull()
+    .default(sql`'{1,2,3,4,5,6,7}'::integer[]`),
+  archivado: boolean('archivado').notNull().default(false),
+  orden: integer('orden').notNull().default(0),
+});
+
+/** Cada día que se cumple un hábito. Desmarcarlo lo marca como borrado. */
+export const habitoRegistros = pgTable(
+  'habito_registros',
+  {
+    ...camposSincronizados(),
+    habitoId: uuid('habito_id')
+      .notNull()
+      .references(() => habitos.id),
+    fecha: date('fecha', { mode: 'string' }).notNull(),
+  },
+  (t) => [uniqueIndex('habito_registros_dia_idx').on(t.habitoId, t.fecha)],
+);
+
+/** Temas de noticias que interesan al usuario, con su búsqueda en cada idioma. */
+export const intereses = pgTable('intereses', {
+  ...camposSincronizados(),
+  nombre: text('nombre').notNull(),
+  consultaEs: text('consulta_es'),
+  consultaEn: text('consulta_en'),
+  color: text('color').$type<Color>().notNull().default('azul'),
+  activo: boolean('activo').notNull().default(true),
+  orden: integer('orden').notNull().default(0),
+});
+
+/** Puntos de experiencia ganados con cada acción (gamificación). Solo vive en el servidor. */
+export const puntos = pgTable(
+  'puntos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tipo: text('tipo').$type<TipoPuntos>().notNull(),
+    puntos: integer('puntos').notNull(),
+    descripcion: text('descripcion').notNull(),
+    /** Registro que dio los puntos (tarea, registro de hábito…), para poder retirarlos. */
+    referenciaId: uuid('referencia_id'),
+    creadoEn: marcaDeTiempo('creado_en').notNull().defaultNow(),
+  },
+  (t) => [index('puntos_creado_idx').on(t.creadoEn), index('puntos_referencia_idx').on(t.referenciaId)],
+);
+
+/** Ajustes sencillos de clave y valor (nombre del usuario, datos de demostración cargados…). */
+export const ajustes = pgTable('ajustes', {
+  clave: text('clave').primaryKey(),
+  valor: jsonb('valor').notNull(),
+  modificadoEn: marcaDeTiempo('modificado_en').notNull().defaultNow(),
 });
 
 /** Cada equipo con sesión abierta (se usa a partir del hito 3). Solo vive en el servidor. */

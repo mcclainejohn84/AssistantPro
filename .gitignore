@@ -12,3 +12,7 @@ coverage/
 
 .DS_Store
 *.log
+
+# Compilados de la app de escritorio
+out/
+release/
