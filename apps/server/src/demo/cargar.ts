@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import {
   diaSemanaIso,
   fechaLocal,
@@ -15,7 +15,22 @@ import {
 import { leerAjuste, guardarAjuste } from '../ajustes/servicio';
 import { registrarCambio } from '../cambios/registro';
 import type { BaseDeDatos, Transaccion } from '../db/conexion';
-import { citas, habitoRegistros, habitos, intereses, notas, puntos, tareas } from '../db/schema';
+import {
+  ajustes,
+  cambios,
+  capturas,
+  citas,
+  cuentasGoogle,
+  habitoRegistros,
+  habitos,
+  intereses,
+  notas,
+  puntos,
+  recordatorios,
+  tareas,
+} from '../db/schema';
+import { INTERESES_INICIALES } from '../intereses/iniciales';
+import type { Contexto } from '../sincronizado';
 
 /** Generador pseudoaleatorio con semilla: los datos de demostración salen siempre iguales. */
 function aleatorio(semilla: number) {
@@ -32,8 +47,8 @@ function aleatorio(semilla: number) {
 const hora = (horas: number, minutos = 0) =>
   `${String(horas).padStart(2, '0')}:${String(Math.min(59, Math.max(0, minutos))).padStart(2, '0')}`;
 
-async function anotar(tx: Transaccion, tabla: TablaSincronizada, registroId: string) {
-  await registrarCambio(tx, { tabla, registroId, version: 1, operacion: 'crear', dispositivoId: null });
+async function anotar(tx: Transaccion, contexto: Contexto, tabla: TablaSincronizada, registroId: string) {
+  await registrarCambio(tx, contexto, { tabla, registroId, version: 1, operacion: 'crear' });
 }
 
 interface HabitoDemo {
@@ -94,14 +109,6 @@ const HABITOS: HabitoDemo[] = [
     hecho: (_n, toca, azar) => toca && azar() < 0.9,
     horaDelDia: 19,
   },
-];
-
-const INTERESES: { nombre: string; consultaEs: string; consultaEn: string; color: Color }[] = [
-  { nombre: 'Inteligencia artificial', consultaEs: 'inteligencia artificial', consultaEn: 'artificial intelligence', color: 'violeta' },
-  { nombre: 'Mercados', consultaEs: 'Ibex 35 bolsa', consultaEn: 'stock market', color: 'verde' },
-  { nombre: 'Tecnología', consultaEs: 'tecnología', consultaEn: 'technology', color: 'azul' },
-  { nombre: 'Economía', consultaEs: 'economía España', consultaEn: 'global economy', color: 'ambar' },
-  { nombre: 'Ciencia', consultaEs: 'ciencia', consultaEn: 'science', color: 'turquesa' },
 ];
 
 /** [título, lista, prioridad, días hasta el límite (null = sin fecha)] */
@@ -181,31 +188,46 @@ const NOTAS: [string, string[], number][] = [
   ['Objetivo del trimestre: cerrar la ronda presemilla y tener 100 usuarios en la beta.', ['trabajo', 'objetivos'], 1],
 ];
 
-/** Carga los datos de demostración la primera vez que arranca el servidor. */
-export async function cargarDemoSiHaceFalta(db: BaseDeDatos, ahora = new Date()): Promise<boolean> {
-  if (await leerAjuste<boolean>(db, 'demo_cargada')) return false;
-  await cargarDemo(db, ahora);
+/** Carga los datos de demostración del usuario la primera vez (solo los suyos). */
+export async function cargarDemoSiHaceFalta(db: BaseDeDatos, contexto: Contexto, ahora = new Date()): Promise<boolean> {
+  if (await leerAjuste<boolean>(db, contexto, 'demo_cargada')) return false;
+  await cargarDemo(db, contexto, ahora);
   return true;
 }
 
-/** Borra todos los datos y vuelve a cargar los de demostración. */
-export async function restablecerDemo(db: BaseDeDatos, ahora = new Date()): Promise<void> {
-  await db.execute(
-    sql`truncate table cambios, puntos, habito_registros, habitos, tareas, citas, notas, recordatorios, capturas, intereses, ajustes restart identity cascade`,
-  );
-  await cargarDemo(db, ahora);
+/** Borra todos los datos del usuario (y solo los suyos) y vuelve a cargar los de demostración. */
+export async function restablecerDemo(db: BaseDeDatos, contexto: Contexto, ahora = new Date()): Promise<void> {
+  await db.transaction(async (tx) => {
+    const delUsuario = contexto.usuarioId;
+    // En orden, para respetar las referencias entre tablas.
+    await tx.delete(cambios).where(eq(cambios.usuarioId, delUsuario));
+    await tx.delete(puntos).where(eq(puntos.usuarioId, delUsuario));
+    await tx.delete(habitoRegistros).where(eq(habitoRegistros.usuarioId, delUsuario));
+    await tx.delete(habitos).where(eq(habitos.usuarioId, delUsuario));
+    await tx.delete(tareas).where(eq(tareas.usuarioId, delUsuario));
+    await tx.delete(citas).where(eq(citas.usuarioId, delUsuario));
+    await tx.delete(notas).where(eq(notas.usuarioId, delUsuario));
+    await tx.delete(recordatorios).where(eq(recordatorios.usuarioId, delUsuario));
+    await tx.delete(capturas).where(eq(capturas.usuarioId, delUsuario));
+    await tx.delete(intereses).where(eq(intereses.usuarioId, delUsuario));
+    await tx.delete(ajustes).where(eq(ajustes.usuarioId, delUsuario));
+    // Los eventos de Google Calendar se vuelven a traer en la próxima sincronización.
+    await tx.update(cuentasGoogle).set({ calendarioSyncToken: null }).where(eq(cuentasGoogle.usuarioId, delUsuario));
+  });
+  await cargarDemo(db, contexto, ahora);
 }
 
-export async function cargarDemo(db: BaseDeDatos, ahora = new Date()): Promise<void> {
+export async function cargarDemo(db: BaseDeDatos, contexto: Contexto, ahora = new Date()): Promise<void> {
+  const usuarioId = contexto.usuarioId;
   const hoy = fechaLocal(ahora);
   const azar = aleatorio(20261126);
   const minutos = () => Math.floor(azar() * 50);
 
   await db.transaction(async (tx) => {
     // Temas de noticias
-    for (const [orden, interes] of INTERESES.entries()) {
-      const [fila] = await tx.insert(intereses).values({ ...interes, orden }).returning({ id: intereses.id });
-      await anotar(tx, 'intereses', fila!.id);
+    for (const [orden, interes] of INTERESES_INICIALES.entries()) {
+      const [fila] = await tx.insert(intereses).values({ ...interes, orden, usuarioId }).returning({ id: intereses.id });
+      await anotar(tx, contexto, 'intereses', fila!.id);
     }
 
     // Hábitos con 6 semanas de historial
@@ -220,11 +242,12 @@ export async function cargarDemo(db: BaseDeDatos, ahora = new Date()): Promise<v
           color: habito.color,
           dias: habito.dias,
           orden,
+          usuarioId,
           creadoEn: inicioHabitos,
           modificadoEn: inicioHabitos,
         })
         .returning({ id: habitos.id });
-      await anotar(tx, 'habitos', fila!.id);
+      await anotar(tx, contexto, 'habitos', fila!.id);
 
       let racha = 0;
       for (let n = 42; n >= 0; n--) {
@@ -238,10 +261,11 @@ export async function cargarDemo(db: BaseDeDatos, ahora = new Date()): Promise<v
         if (momento > ahora) continue;
         const [registro] = await tx
           .insert(habitoRegistros)
-          .values({ habitoId: fila!.id, fecha, creadoEn: momento, modificadoEn: momento })
+          .values({ habitoId: fila!.id, fecha, usuarioId, creadoEn: momento, modificadoEn: momento })
           .returning({ id: habitoRegistros.id });
-        await anotar(tx, 'habito_registros', registro!.id);
+        await anotar(tx, contexto, 'habito_registros', registro!.id);
         await tx.insert(puntos).values({
+          usuarioId,
           tipo: 'habito',
           puntos: PUNTOS.habito,
           descripcion: `Hábito cumplido: ${habito.nombre}`,
@@ -251,6 +275,7 @@ export async function cargarDemo(db: BaseDeDatos, ahora = new Date()): Promise<v
         racha += 1;
         if (racha % 7 === 0) {
           await tx.insert(puntos).values({
+          usuarioId,
             tipo: 'racha',
             puntos: PUNTOS.rachaSemanal,
             descripcion: `Racha de ${racha} días: ${habito.nombre}`,
@@ -271,11 +296,12 @@ export async function cargarDemo(db: BaseDeDatos, ahora = new Date()): Promise<v
           lista,
           prioridad,
           fechaLimite: dias === null ? null : sumarDias(hoy, dias),
+          usuarioId,
           creadoEn: creada,
           modificadoEn: creada,
         })
         .returning({ id: tareas.id });
-      await anotar(tx, 'tareas', fila!.id);
+      await anotar(tx, contexto, 'tareas', fila!.id);
     }
 
     // Tareas completadas, con sus puntos
@@ -293,12 +319,14 @@ export async function cargarDemo(db: BaseDeDatos, ahora = new Date()): Promise<v
           fechaLimite: fecha,
           completada: true,
           completadaEn: completada,
+          usuarioId,
           creadoEn: creada,
           modificadoEn: completada,
         })
         .returning({ id: tareas.id });
-      await anotar(tx, 'tareas', fila!.id);
+      await anotar(tx, contexto, 'tareas', fila!.id);
       await tx.insert(puntos).values({
+          usuarioId,
         tipo: 'tarea',
         puntos: PUNTOS.tarea[prioridad],
         descripcion: `Tarea completada: ${titulo}`,
@@ -318,10 +346,11 @@ export async function cargarDemo(db: BaseDeDatos, ahora = new Date()): Promise<v
       if (creada > ahora) creada = new Date(ahora.getTime() - 3_600_000);
       const [fila] = await tx
         .insert(citas)
-        .values({ titulo, categoria, inicio, fin, lugar, todoElDia: horaInicio === null, creadoEn: creada, modificadoEn: creada })
+        .values({ titulo, categoria, inicio, fin, lugar, todoElDia: horaInicio === null, usuarioId, creadoEn: creada, modificadoEn: creada })
         .returning({ id: citas.id });
-      await anotar(tx, 'citas', fila!.id);
+      await anotar(tx, contexto, 'citas', fila!.id);
       await tx.insert(puntos).values({
+          usuarioId,
         tipo: 'cita',
         puntos: PUNTOS.cita,
         descripcion: `Evento añadido: ${titulo}`,
@@ -339,9 +368,18 @@ export async function cargarDemo(db: BaseDeDatos, ahora = new Date()): Promise<v
         const creada = instanteLocal(sumarDias(hoy, -35), hora(12));
         const [fila] = await tx
           .insert(citas)
-          .values({ titulo, categoria, inicio, fin: new Date(inicio.getTime() + duracion * 60_000), lugar, creadoEn: creada, modificadoEn: creada })
+          .values({
+            titulo,
+            categoria,
+            inicio,
+            fin: new Date(inicio.getTime() + duracion * 60_000),
+            lugar,
+            usuarioId,
+            creadoEn: creada,
+            modificadoEn: creada,
+          })
           .returning({ id: citas.id });
-        await anotar(tx, 'citas', fila!.id);
+        await anotar(tx, contexto, 'citas', fila!.id);
       }
     }
 
@@ -351,10 +389,11 @@ export async function cargarDemo(db: BaseDeDatos, ahora = new Date()): Promise<v
       if (creada > ahora) creada = new Date(ahora.getTime() - 30 * 60_000);
       const [fila] = await tx
         .insert(notas)
-        .values({ texto, etiquetas, creadoEn: creada, modificadoEn: creada })
+        .values({ texto, etiquetas, usuarioId, creadoEn: creada, modificadoEn: creada })
         .returning({ id: notas.id });
-      await anotar(tx, 'notas', fila!.id);
+      await anotar(tx, contexto, 'notas', fila!.id);
       await tx.insert(puntos).values({
+          usuarioId,
         tipo: 'nota',
         puntos: PUNTOS.nota,
         descripcion: 'Nota guardada',
@@ -363,6 +402,6 @@ export async function cargarDemo(db: BaseDeDatos, ahora = new Date()): Promise<v
       });
     }
 
-    await guardarAjuste(tx, 'demo_cargada', true);
+    await guardarAjuste(tx, contexto, 'demo_cargada', true);
   });
 }

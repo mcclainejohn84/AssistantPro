@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BarraLateral } from './componentes/BarraLateral';
+import { Logo } from './componentes/Marca';
 import { CapturaRapida } from './componentes/CapturaRapida';
 import { SECCIONES, useSeccion, type Seccion } from './lib/navegacion';
+import { entrar, useEstadoSesion } from './lib/sesion';
 import { Ajustes } from './paginas/Ajustes';
 import { Calendario } from './paginas/Calendario';
+import { Entrar } from './paginas/Entrar';
 import { Habitos } from './paginas/Habitos';
 import { Inicio } from './paginas/Inicio';
 import { Notas } from './paginas/Notas';
@@ -26,7 +29,38 @@ const PAGINAS: Record<Seccion, (props: PropsPagina) => React.ReactNode> = {
   ajustes: Ajustes,
 };
 
+/**
+ * Sin sesión, la pantalla de entrada. En modo local se entra solo, sin pantalla.
+ */
 export function App() {
+  const { data: estado, isLoading, refetch } = useEstadoSesion();
+  const [entrandoSolo, setEntrandoSolo] = useState(false);
+  const intentado = useRef(false);
+
+  useEffect(() => {
+    if (estado?.conectado && estado.modo === 'local' && !estado.conSesion && !intentado.current) {
+      intentado.current = true;
+      setEntrandoSolo(true);
+      void entrar().finally(() => setEntrandoSolo(false));
+    }
+  }, [estado]);
+
+  if (isLoading || entrandoSolo) return <Arranque />;
+  if (!estado?.conSesion) return <Entrar estado={estado} onReintentar={() => void refetch()} />;
+  return <Principal />;
+}
+
+function Arranque() {
+  return (
+    <div className="grid h-full place-items-center bg-fondo">
+      <div className="animate-latido">
+        <Logo tamano={56} />
+      </div>
+    </div>
+  );
+}
+
+function Principal() {
   const [seccion, ir] = useSeccion();
   const [capturaAbierta, setCapturaAbierta] = useState(false);
   // Enlace directo a la captura con un texto: #/inicio?captura=Dentista%20el%20martes

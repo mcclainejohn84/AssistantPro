@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { NoticiasConsultaSchema } from '@asistente/shared';
+import { contextoDe } from '../auth/peticion';
 import type { BaseDeDatos } from '../db/conexion';
 import { listarIntereses } from '../intereses/servicio';
 import { validar } from '../validar';
@@ -10,6 +11,6 @@ export const rutasNoticias =
   async (app) => {
     app.get('/noticias', async (peticion) => {
       const consulta = validar(NoticiasConsultaSchema, peticion.query);
-      return servicio.feed(await listarIntereses(db, true), consulta);
+      return servicio.feed(await listarIntereses(db, contextoDe(peticion), true), consulta);
     });
   };

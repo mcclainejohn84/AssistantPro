@@ -14,7 +14,7 @@ import type { BaseDeDatos, Transaccion } from '../db/conexion';
 import { habitoRegistros, habitos } from '../db/schema';
 import { ErrorApi } from '../errores';
 import { otorgarPuntos, recompensaDesde, retirarPuntos, xpTotal } from '../progreso/puntos';
-import { camposComunes, tablaSincronizada, type Contexto } from '../sincronizado';
+import { camposComunes, deUsuario, tablaSincronizada, type Contexto } from '../sincronizado';
 import { calcularEstadisticas } from './estadisticas';
 
 const tabla = tablaSincronizada(habitos, 'habitos', 'El hábito');
@@ -32,13 +32,18 @@ function aHabito(fila: typeof habitos.$inferSelect): Habito {
   };
 }
 
-async function fechasHechas(db: BaseDeDatos | Transaccion, habitoId?: string): Promise<Map<string, Set<string>>> {
+async function fechasHechas(
+  db: BaseDeDatos | Transaccion,
+  contexto: Contexto,
+  habitoId?: string,
+): Promise<Map<string, Set<string>>> {
   const desde = sumarDias(fechaLocal(), -400);
   const filas = await db
     .select({ habitoId: habitoRegistros.habitoId, fecha: habitoRegistros.fecha })
     .from(habitoRegistros)
     .where(
       and(
+        deUsuario(habitoRegistros, contexto),
         eq(habitoRegistros.borrado, false),
         gte(habitoRegistros.fecha, desde),
         habitoId ? eq(habitoRegistros.habitoId, habitoId) : undefined,
@@ -63,21 +68,24 @@ function conEstadisticas(
 
 export async function listarHabitos(
   db: BaseDeDatos | Transaccion,
+  contexto: Contexto,
   { incluirArchivados = false, ahora = new Date() } = {},
 ): Promise<HabitoConEstadisticas[]> {
   const hoy = fechaLocal(ahora);
   const filas = await db
     .select()
     .from(habitos)
-    .where(and(eq(habitos.borrado, false), incluirArchivados ? undefined : eq(habitos.archivado, false)))
+    .where(
+      and(deUsuario(habitos, contexto), eq(habitos.borrado, false), incluirArchivados ? undefined : eq(habitos.archivado, false)),
+    )
     .orderBy(asc(habitos.orden), asc(habitos.creadoEn));
-  const hechos = await fechasHechas(db);
+  const hechos = await fechasHechas(db, contexto);
   return filas.map((fila) => conEstadisticas(fila, hechos.get(fila.id) ?? new Set(), hoy));
 }
 
-async function obtenerConEstadisticas(tx: Transaccion, id: string, hoy: string) {
-  const fila = await tabla.obtener(tx, id);
-  const hechos = await fechasHechas(tx, id);
+async function obtenerConEstadisticas(tx: Transaccion, contexto: Contexto, id: string, hoy: string) {
+  const fila = await tabla.obtener(tx, id, contexto);
+  const hechos = await fechasHechas(tx, contexto, id);
   return conEstadisticas(fila, hechos.get(id) ?? new Set(), hoy);
 }
 
@@ -86,7 +94,7 @@ export async function crearHabito(db: BaseDeDatos, datos: HabitoCrear, contexto:
     const [ultimo] = await tx
       .select({ orden: sql<number>`coalesce(max(${habitos.orden}), -1)` })
       .from(habitos)
-      .where(eq(habitos.borrado, false));
+      .where(and(deUsuario(habitos, contexto), eq(habitos.borrado, false)));
     const fila = await tabla.crear(
       tx,
       {
@@ -108,7 +116,7 @@ export async function editarHabito(db: BaseDeDatos, id: string, datos: HabitoEdi
   const { version, ...cambios } = datos;
   return db.transaction(async (tx) => {
     await tabla.actualizar(tx, id, version, cambios, contexto);
-    return obtenerConEstadisticas(tx, id, fechaLocal());
+    return obtenerConEstadisticas(tx, contexto, id, fechaLocal());
   });
 }
 
@@ -135,49 +143,50 @@ export async function marcarHabito(
   }
 
   return db.transaction(async (tx) => {
-    const habito = await tabla.obtener(tx, id);
-    const xpAntes = await xpTotal(tx);
+    const habito = await tabla.obtener(tx, id, contexto);
+    const xpAntes = await xpTotal(tx, contexto);
     const [registro] = await tx
       .select()
       .from(habitoRegistros)
-      .where(and(eq(habitoRegistros.habitoId, id), eq(habitoRegistros.fecha, dia)));
+      .where(and(deUsuario(habitoRegistros, contexto), eq(habitoRegistros.habitoId, id), eq(habitoRegistros.fecha, dia)));
 
     const yaHecho = registro !== undefined && !registro.borrado;
     if (yaHecho === hecho) {
-      return { habito: await obtenerConEstadisticas(tx, id, hoy), recompensa: await recompensaDesde(tx, xpAntes) };
+      return { habito: await obtenerConEstadisticas(tx, contexto, id, hoy), recompensa: await recompensaDesde(tx, contexto, xpAntes) };
     }
 
     let registroId: string;
     if (!registro) {
-      const [nuevo] = await tx.insert(habitoRegistros).values({ habitoId: id, fecha: dia }).returning();
+      const [nuevo] = await tx
+        .insert(habitoRegistros)
+        .values({ habitoId: id, fecha: dia, usuarioId: contexto.usuarioId })
+        .returning();
       registroId = nuevo!.id;
-      await registrarCambio(tx, {
+      await registrarCambio(tx, contexto, {
         tabla: 'habito_registros',
         registroId,
         version: nuevo!.version,
         operacion: 'crear',
-        dispositivoId: contexto.dispositivoId,
       });
     } else {
       const [cambiado] = await tx
         .update(habitoRegistros)
         .set({ borrado: !hecho, version: sql`${habitoRegistros.version} + 1`, modificadoEn: sql`now()` })
-        .where(eq(habitoRegistros.id, registro.id))
+        .where(and(eq(habitoRegistros.id, registro.id), deUsuario(habitoRegistros, contexto)))
         .returning();
       registroId = cambiado!.id;
-      await registrarCambio(tx, {
+      await registrarCambio(tx, contexto, {
         tabla: 'habito_registros',
         registroId,
         version: cambiado!.version,
         operacion: hecho ? 'actualizar' : 'borrar',
-        dispositivoId: contexto.dispositivoId,
       });
     }
 
-    const actualizado = await obtenerConEstadisticas(tx, id, hoy);
+    const actualizado = await obtenerConEstadisticas(tx, contexto, id, hoy);
     let motivo: string | null = null;
     if (hecho) {
-      await otorgarPuntos(tx, {
+      await otorgarPuntos(tx, contexto, {
         tipo: 'habito',
         puntos: PUNTOS.habito,
         descripcion: `Hábito cumplido: ${habito.nombre}`,
@@ -185,7 +194,7 @@ export async function marcarHabito(
       });
       if (dia === hoy && actualizado.rachaActual > 0 && actualizado.rachaActual % 7 === 0) {
         motivo = `¡Racha de ${actualizado.rachaActual} días en "${habito.nombre}"!`;
-        await otorgarPuntos(tx, {
+        await otorgarPuntos(tx, contexto, {
           tipo: 'racha',
           puntos: PUNTOS.rachaSemanal,
           descripcion: `Racha de ${actualizado.rachaActual} días: ${habito.nombre}`,
@@ -193,17 +202,17 @@ export async function marcarHabito(
         });
       }
     } else {
-      await retirarPuntos(tx, registroId, ['habito', 'racha']);
+      await retirarPuntos(tx, contexto, registroId, ['habito', 'racha']);
     }
-    return { habito: actualizado, recompensa: await recompensaDesde(tx, xpAntes, motivo) };
+    return { habito: actualizado, recompensa: await recompensaDesde(tx, contexto, xpAntes, motivo) };
   });
 }
 
 /** Cuántas veces se han cumplido hábitos (para estadísticas). */
-export async function contarCumplidos(db: BaseDeDatos): Promise<number> {
+export async function contarCumplidos(db: BaseDeDatos, contexto: Contexto): Promise<number> {
   const [fila] = await db
     .select({ total: sql<string>`count(*)` })
     .from(habitoRegistros)
-    .where(eq(habitoRegistros.borrado, false));
+    .where(and(deUsuario(habitoRegistros, contexto), eq(habitoRegistros.borrado, false)));
   return Number(fila?.total ?? 0);
 }

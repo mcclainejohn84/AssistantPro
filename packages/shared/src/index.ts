@@ -9,3 +9,4 @@ export * from './noticias';
 export * from './progreso';
 export * from './captura';
 export * from './ajustes';
+export * from './cuentas';

@@ -1,4 +1,4 @@
-import { desc, gte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte } from 'drizzle-orm';
 import {
   fechaLocal,
   nivelDeXp,
@@ -11,8 +11,10 @@ import {
 } from '@asistente/shared';
 import { contarCitas } from '../citas/servicio';
 import type { BaseDeDatos } from '../db/conexion';
-import { notas, puntos } from '../db/schema';
+import { puntos } from '../db/schema';
 import { contarCumplidos, listarHabitos } from '../habitos/servicio';
+import { contarNotas } from '../notas/servicio';
+import type { Contexto } from '../sincronizado';
 import { contarCompletadas } from '../tareas/servicio';
 import { xpTotal } from './puntos';
 
@@ -57,16 +59,16 @@ function isoDe(fecha: string): number {
   return dia === 0 ? 7 : dia;
 }
 
-export async function obtenerProgreso(db: BaseDeDatos, ahora = new Date()): Promise<Progreso> {
+export async function obtenerProgreso(db: BaseDeDatos, contexto: Contexto, ahora = new Date()): Promise<Progreso> {
   const hoy = fechaLocal(ahora);
-  const total = await xpTotal(db);
+  const total = await xpTotal(db, contexto);
   const nivel = nivelDeXp(total);
 
   // Actividad de los últimos 400 días, agrupada por día local.
   const filas = await db
     .select({ puntos: puntos.puntos, creadoEn: puntos.creadoEn })
     .from(puntos)
-    .where(gte(puntos.creadoEn, new Date(ahora.getTime() - 400 * 86_400_000)));
+    .where(and(eq(puntos.usuarioId, contexto.usuarioId), gte(puntos.creadoEn, new Date(ahora.getTime() - 400 * 86_400_000))));
   const porDia = new Map<string, number>();
   let madrugadas = 0;
   for (const fila of filas) {
@@ -84,16 +86,12 @@ export async function obtenerProgreso(db: BaseDeDatos, ahora = new Date()): Prom
   });
 
   const [habitos, tareasCompletadas, habitosCumplidos, eventosCreados, notasCreadas, actividad] = await Promise.all([
-    listarHabitos(db, { ahora }),
-    contarCompletadas(db),
-    contarCumplidos(db),
-    contarCitas(db),
-    db
-      .select({ total: sql<string>`count(*)` })
-      .from(notas)
-      .where(sql`${notas.borrado} = false`)
-      .then((resultado) => Number(resultado[0]?.total ?? 0)),
-    db.select().from(puntos).orderBy(desc(puntos.creadoEn)).limit(12),
+    listarHabitos(db, contexto, { ahora }),
+    contarCompletadas(db, contexto),
+    contarCumplidos(db, contexto),
+    contarCitas(db, contexto),
+    contarNotas(db, contexto),
+    db.select().from(puntos).where(eq(puntos.usuarioId, contexto.usuarioId)).orderBy(desc(puntos.creadoEn)).limit(12),
   ]);
   const mejorRacha = Math.max(0, ...habitos.map((habito) => Math.max(habito.mejorRacha, habito.rachaActual)));
 

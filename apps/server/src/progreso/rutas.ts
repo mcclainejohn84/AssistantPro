@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { contextoDe } from '../auth/peticion';
 import type { BaseDeDatos } from '../db/conexion';
 import { obtenerProgreso } from './servicio';
 
@@ -6,5 +7,5 @@ import { obtenerProgreso } from './servicio';
 export const rutasProgreso =
   (db: BaseDeDatos): FastifyPluginAsync =>
   async (app) => {
-    app.get('/progreso', async () => obtenerProgreso(db));
+    app.get('/progreso', async (peticion) => obtenerProgreso(db, contextoDe(peticion)));
   };

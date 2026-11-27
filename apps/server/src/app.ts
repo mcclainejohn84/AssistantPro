@@ -1,13 +1,23 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
-import Fastify, { type FastifyInstance, type FastifyServerOptions, type onRequestAsyncHookHandler } from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import type { ModoAcceso } from '@asistente/shared';
 import paquete from '../package.json' with { type: 'json' };
+import { exigirSesion } from './auth/peticion';
+import { rutasAccesoPrivadas, rutasAccesoPublicas } from './auth/rutas';
 import { rutasCambios } from './cambios/rutas';
+import type { Cifrador } from './cifrado';
 import { rutasCitas } from './citas/rutas';
+import { rutasAdministracion } from './cuentas/rutas';
 import type { BaseDeDatos } from './db/conexion';
 import { ErrorApi } from './errores';
+import { crearAccesoGoogle, type AccesoGoogle } from './google/acceso';
+import { crearAlmacenGoogle, crearSincronizador, type AlmacenGoogle, type Sincronizador } from './google/calendario';
+import type { ProveedorGoogle } from './google/proveedor';
+import { rutasCalendarioGoogle } from './google/rutas';
 import { rutasHabitos } from './habitos/rutas';
 import { rutaInicio } from './inicio';
 import { rutasIntereses } from './intereses/rutas';
+import { crearLimite } from './limites';
 import { rutasNotas } from './notas/rutas';
 import { rutasNoticias } from './noticias/rutas';
 import { crearServicioNoticias, type ServicioNoticias } from './noticias/servicio';
@@ -15,22 +25,80 @@ import { rutasProgreso } from './progreso/rutas';
 import { rutasTareas } from './tareas/rutas';
 import { rutasVarias } from './varias/rutas';
 
-interface OpcionesApp {
+/** Cabeceras que añade un proxy inverso al reenviar una petición. */
+const CABECERAS_DE_PROXY = ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded', 'x-real-ip'];
+
+export interface OpcionesApp {
   db: BaseDeDatos;
-  apiToken: string;
+  modo: ModoAcceso;
+  /** Solo en modo Google. */
+  google?: {
+    proveedor: ProveedorGoogle;
+    cifrador: Cifrador;
+    adminEmail: string | null;
+    urlPublica: string;
+  };
+  /** Hosts aceptados en la cabecera Host. `null` = sin comprobar (solo en las pruebas). */
+  hostsPermitidos: string[] | null;
+  /** Peticiones por minuto y por IP para todo el servidor. */
+  limitePeticiones?: number;
+  /** Multiplica los límites de las rutas delicadas (solo en las pruebas). */
+  multiplicadorLimites?: number;
+  /** Sincronizar Google Calendar cada pocos minutos (no en las pruebas). */
+  sincronizacionPeriodica?: boolean;
   logger?: FastifyServerOptions['logger'];
   /** Se puede sustituir en las pruebas para no depender de internet. */
   noticias?: ServicioNoticias;
 }
 
+export interface AppConstruida {
+  app: FastifyInstance;
+  acceso: AccesoGoogle | null;
+  almacen: AlmacenGoogle | null;
+  sincronizador: Sincronizador | null;
+}
+
 /** Construye el servidor sin ponerlo a escuchar (así las pruebas lo usan directamente). */
 export function construirApp({
   db,
-  apiToken,
+  modo,
+  google,
+  hostsPermitidos,
+  limitePeticiones = 600,
+  multiplicadorLimites = 1,
+  sincronizacionPeriodica = false,
   logger = false,
   noticias = crearServicioNoticias(),
-}: OpcionesApp): FastifyInstance {
-  const app = Fastify({ logger });
+}: OpcionesApp): AppConstruida {
+  if (modo === 'google' && !google) throw new Error('El modo Google necesita su configuración');
+  const limite = crearLimite(multiplicadorLimites);
+
+  const app = Fastify({
+    logger,
+    bodyLimit: 256 * 1024,
+    // Solo se confía en la IP de la conexión: nadie puede hacerse pasar por 127.0.0.1 con cabeceras.
+    trustProxy: false,
+  });
+
+  app.decorateRequest('sesion', null);
+
+  const almacen = google ? crearAlmacenGoogle({ db, proveedor: google.proveedor, cifrador: google.cifrador }) : null;
+  const sincronizador =
+    google && almacen ? crearSincronizador({ db, proveedor: google.proveedor, almacen, log: app.log }) : null;
+  const acceso =
+    google && almacen
+      ? crearAccesoGoogle({
+          db,
+          proveedor: google.proveedor,
+          almacen,
+          sincronizador: sincronizador ?? undefined,
+          adminEmail: google.adminEmail,
+          urlPublica: google.urlPublica,
+          log: app.log,
+        })
+      : null;
+  if (sincronizador && sincronizacionPeriodica) app.addHook('onReady', async () => sincronizador.iniciar());
+  app.addHook('onClose', async () => sincronizador?.detener());
 
   app.setErrorHandler((error, peticion, respuesta) => {
     if (error instanceof ErrorApi) {
@@ -45,6 +113,7 @@ export function construirApp({
         error: { codigo: 'peticion_no_valida', mensaje: (error as Error).message },
       });
     }
+    // Al usuario, un mensaje genérico; el detalle, solo al registro del servidor.
     peticion.log.error(error);
     return respuesta.code(500).send({
       error: { codigo: 'error_interno', mensaje: 'Error interno del servidor' },
@@ -53,42 +122,74 @@ export function construirApp({
 
   app.setNotFoundHandler((peticion, respuesta) =>
     respuesta.code(404).send({
-      error: { codigo: 'ruta_no_encontrada', mensaje: `No existe ${peticion.method} ${peticion.url}` },
+      error: { codigo: 'ruta_no_encontrada', mensaje: `No existe ${peticion.method} ${peticion.url.split('?')[0]}` },
     }),
   );
 
-  // Pública: sirve para comprobar que el servidor está vivo y qué versión ejecuta.
-  app.get('/salud', async () => ({ estado: 'ok', version: paquete.version }));
-  app.register(rutaInicio(paquete.version));
+  // Contra el "DNS rebinding": una web maliciosa no puede hablar con el servidor de tu equipo
+  // usando su propio dominio, porque la cabecera Host no coincidiría.
+  if (hostsPermitidos) {
+    const permitidos = new Set(hostsPermitidos.map((host) => host.toLowerCase()));
+    app.addHook('onRequest', async (peticion) => {
+      if (!permitidos.has((peticion.headers.host ?? '').toLowerCase())) {
+        throw new ErrorApi(400, 'host_no_permitido', 'Esta dirección no es la del servidor');
+      }
+    });
+  }
 
-  // Todo lo demás exige el token de acceso.
-  app.register(async (privado) => {
-    privado.addHook('onRequest', exigirToken(apiToken));
+  // El modo local confía en "viene de 127.0.0.1". Detrás de un proxy inverso eso sería falso (todo
+  // llegaría desde el proxy), así que en modo local se rechaza cualquier petición reenviada por uno.
+  if (modo === 'local') {
+    app.addHook('onRequest', async (peticion) => {
+      if (CABECERAS_DE_PROXY.some((cabecera) => peticion.headers[cabecera] !== undefined)) {
+        throw new ErrorApi(403, 'proxy_no_permitido', 'El modo local no se puede usar detrás de un proxy. Configura el acceso con Google.');
+      }
+    });
+  }
+
+  // Cabeceras de seguridad en todas las respuestas. Los datos son personales: nada se guarda en cachés.
+  app.addHook('onSend', async (_peticion, respuesta, cuerpo) => {
+    respuesta.header('x-content-type-options', 'nosniff');
+    respuesta.header('x-frame-options', 'DENY');
+    respuesta.header('referrer-policy', 'no-referrer');
+    respuesta.header('cross-origin-resource-policy', 'same-origin');
+    respuesta.header(
+      'content-security-policy',
+      "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    );
+    if (!respuesta.hasHeader('cache-control')) respuesta.header('cache-control', 'no-store');
+    return cuerpo;
+  });
+
+  void app.register(rateLimit, {
+    global: true,
+    max: limitePeticiones,
+    timeWindow: '1 minute',
+    errorResponseBuilder: () =>
+      new ErrorApi(429, 'demasiadas_peticiones', 'Demasiadas peticiones seguidas. Espera un momento y vuelve a intentarlo.'),
+  });
+
+  // Públicas: estado del servidor, página de inicio e inicio de sesión.
+  app.get('/salud', async () => ({ estado: 'ok', version: paquete.version }));
+  void app.register(rutaInicio(paquete.version, modo));
+  void app.register(rutasAccesoPublicas({ db, modo, acceso, limite }));
+
+  // Todo lo demás exige una sesión válida, y cada consulta se limita a los datos de quien la tiene.
+  void app.register(async (privado) => {
+    privado.addHook('onRequest', exigirSesion(db));
+    await privado.register(rutasAccesoPrivadas({ db, almacen }));
+    await privado.register(rutasAdministracion(db, limite, almacen));
+    await privado.register(rutasCalendarioGoogle({ almacen, sincronizador, limite }));
     await privado.register(rutasNotas(db));
     await privado.register(rutasTareas(db));
-    await privado.register(rutasCitas(db));
+    await privado.register(rutasCitas(db, sincronizador ?? undefined));
     await privado.register(rutasHabitos(db));
     await privado.register(rutasIntereses(db));
     await privado.register(rutasNoticias(db, noticias));
     await privado.register(rutasProgreso(db));
-    await privado.register(rutasVarias(db));
+    await privado.register(rutasVarias(db, limite, sincronizador ?? undefined));
     await privado.register(rutasCambios(db));
   });
 
-  return app;
-}
-
-/** Comprueba la cabecera `Authorization: Bearer <token>` sin filtrar pistas por el tiempo de respuesta. */
-function exigirToken(apiToken: string): onRequestAsyncHookHandler {
-  const huella = (texto: string) => createHash('sha256').update(texto).digest();
-  const esperada = huella(apiToken);
-
-  return async (peticion) => {
-    const [tipo, token] = (peticion.headers.authorization ?? '').split(' ');
-    const valido =
-      tipo?.toLowerCase() === 'bearer' && !!token && timingSafeEqual(huella(token), esperada);
-    if (!valido) {
-      throw new ErrorApi(401, 'no_autorizado', 'Falta el token de acceso o no es válido');
-    }
-  };
+  return { app, acceso, almacen, sincronizador };
 }

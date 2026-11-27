@@ -5,6 +5,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock, MapPin, Plus } from 'lu
 import { CATEGORIAS_CITA, desdeFechaLocal, diaSemanaIso, fechaLocal, sumarDias, type Cita } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
+import { EstadoGoogle } from '@/componentes/EstadoGoogle';
 import { FormularioEvento } from '@/componentes/FormularioEvento';
 import { Boton, Pildora, unir, Vacio } from '@/componentes/ui';
 import { CATEGORIA } from '@/lib/colores';
@@ -64,6 +65,7 @@ export function Calendario({ onCapturar }: PropsPagina) {
         onCapturar={onCapturar}
         acciones={
           <div className="flex items-center gap-2">
+            <EstadoGoogle />
             <div className="flex items-center rounded-xl border border-borde bg-panel">
               <button onClick={() => setMes(sumarMeses(mes, -1))} className="grid size-10 place-items-center text-tinta-2 hover:text-tinta" aria-label="Mes anterior">
                 <ChevronLeft className="size-4" />
@@ -203,7 +205,7 @@ export function Calendario({ onCapturar }: PropsPagina) {
               ))}
             </div>
             <p className="mt-4 text-[12.5px] leading-relaxed text-tinta-3">
-              Próximamente: sincronización con tu Google Calendar en los dos sentidos.
+              Con Google Calendar conectado, lo que cambies aquí o en Google aparece en los dos sitios en unos minutos.
             </p>
           </section>
         </aside>

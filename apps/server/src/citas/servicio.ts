@@ -9,11 +9,12 @@ import {
   type CitasConsulta,
   type Recompensa,
 } from '@asistente/shared';
-import type { BaseDeDatos } from '../db/conexion';
+import type { BaseDeDatos, Transaccion } from '../db/conexion';
 import { citas } from '../db/schema';
 import { ErrorApi } from '../errores';
+import { calendarioConectado } from '../google/calendario';
 import { otorgarPuntos, recompensaDesde, retirarPuntos, xpTotal } from '../progreso/puntos';
-import { camposComunes, tablaSincronizada, type Contexto } from '../sincronizado';
+import { camposComunes, deUsuario, tablaSincronizada, type Contexto } from '../sincronizado';
 
 const tabla = tablaSincronizada(citas, 'citas', 'El evento');
 
@@ -32,16 +33,29 @@ export function aCita(fila: typeof citas.$inferSelect): Cita {
   };
 }
 
-/** Eventos que se solapan con los días [desde, hasta], ambos incluidos. */
-export async function listarCitas(db: BaseDeDatos, consulta: CitasConsulta): Promise<Cita[]> {
+/** Si el usuario tiene Google Calendar conectado, el cambio queda pendiente de enviar allí. */
+async function marcarParaGoogle(tx: Transaccion, contexto: Contexto, id: string): Promise<void> {
+  if (!(await calendarioConectado(tx, contexto.usuarioId))) return;
+  await tx
+    .update(citas)
+    .set({ googlePendiente: true })
+    .where(and(eq(citas.id, id), deUsuario(citas, contexto)));
+}
+
+/** Eventos del usuario que se solapan con los días [desde, hasta], ambos incluidos. */
+export async function listarCitas(db: BaseDeDatos, contexto: Contexto, consulta: CitasConsulta): Promise<Cita[]> {
   if (consulta.hasta < consulta.desde) {
     throw new ErrorApi(400, 'datos_no_validos', '"hasta" no puede ser anterior a "desde"');
+  }
+  if (consulta.hasta > sumarDias(consulta.desde, 400)) {
+    throw new ErrorApi(400, 'datos_no_validos', 'Se pueden pedir como mucho 400 días de una vez');
   }
   const filas = await db
     .select()
     .from(citas)
     .where(
       and(
+        deUsuario(citas, contexto),
         eq(citas.borrado, false),
         lt(citas.inicio, desdeFechaLocal(sumarDias(consulta.hasta, 1))),
         gte(citas.fin, desdeFechaLocal(consulta.desde)),
@@ -52,11 +66,11 @@ export async function listarCitas(db: BaseDeDatos, consulta: CitasConsulta): Pro
   return filas.map(aCita);
 }
 
-export async function contarCitas(db: BaseDeDatos): Promise<number> {
+export async function contarCitas(db: BaseDeDatos, contexto: Contexto): Promise<number> {
   const [fila] = await db
     .select({ total: sql<string>`count(*)` })
     .from(citas)
-    .where(eq(citas.borrado, false));
+    .where(and(deUsuario(citas, contexto), eq(citas.borrado, false)));
   return Number(fila?.total ?? 0);
 }
 
@@ -67,7 +81,7 @@ export async function crearCita(
   capturaId?: string,
 ): Promise<{ cita: Cita; recompensa: Recompensa }> {
   return db.transaction(async (tx) => {
-    const xpAntes = await xpTotal(tx);
+    const xpAntes = await xpTotal(tx, contexto);
     const fila = await tabla.crear(
       tx,
       {
@@ -83,20 +97,21 @@ export async function crearCita(
       },
       contexto,
     );
-    await otorgarPuntos(tx, {
+    await marcarParaGoogle(tx, contexto, fila.id);
+    await otorgarPuntos(tx, contexto, {
       tipo: 'cita',
       puntos: PUNTOS.cita,
       descripcion: `Evento añadido: ${fila.titulo}`,
       referenciaId: fila.id,
     });
-    return { cita: aCita(fila), recompensa: await recompensaDesde(tx, xpAntes) };
+    return { cita: aCita(fila), recompensa: await recompensaDesde(tx, contexto, xpAntes) };
   });
 }
 
 export async function editarCita(db: BaseDeDatos, id: string, datos: CitaEditar, contexto: Contexto) {
   const { version, inicio, fin, ...resto } = datos;
   return db.transaction(async (tx) => {
-    const actual = await tabla.obtener(tx, id);
+    const actual = await tabla.obtener(tx, id, contexto);
     const nuevoInicio = inicio ? new Date(inicio) : actual.inicio;
     const nuevoFin = fin ? new Date(fin) : actual.fin;
     if (nuevoFin < nuevoInicio) {
@@ -109,14 +124,16 @@ export async function editarCita(db: BaseDeDatos, id: string, datos: CitaEditar,
       { ...resto, ...(inicio && { inicio: nuevoInicio }), ...(fin && { fin: nuevoFin }) },
       contexto,
     );
+    await marcarParaGoogle(tx, contexto, fila.id);
     return aCita(fila);
   });
 }
 
-/** Borrar un evento retira los puntos que dio al crearlo. */
+/** Borrar un evento retira los puntos que dio al crearlo (y lo borra también en Google Calendar). */
 export async function borrarCita(db: BaseDeDatos, id: string, version: number | undefined, contexto: Contexto) {
   await db.transaction(async (tx) => {
     await tabla.borrar(tx, id, version, contexto);
-    await retirarPuntos(tx, id, ['cita']);
+    await marcarParaGoogle(tx, contexto, id);
+    await retirarPuntos(tx, contexto, id, ['cita']);
   });
 }

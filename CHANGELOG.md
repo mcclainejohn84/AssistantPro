@@ -2,6 +2,31 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.0] - 2026-11-27
+
+Cuentas de usuario: entrar con Google, invitaciones y Google Calendar en los dos sentidos.
+
+### Añadido
+- Entrar con Google desde la app de escritorio (OAuth 2.0 con PKCE, `state`, `nonce` y vuelta por 127.0.0.1): el navegador del sistema abre Google y la app vuelve sola. Pantalla de entrada nueva.
+- Registro solo con invitación. El administrador (`ADMIN_EMAIL`) entra sin invitación, se queda con los datos que ya había e invita desde **Ajustes → Invitar a alguien**; se copia un mensaje listo para enviar. Puede quitar y devolver el acceso.
+- Varios usuarios: cada registro tiene dueño y cada persona solo ve lo suyo. Los nuevos usuarios empiezan con sus temas de noticias.
+- Sesiones por equipo: token de 256 bits (en el servidor solo su huella), guardado cifrado en el Llavero del Mac o en DPAPI de Windows, caduca a los 90 días sin uso. **Ajustes → Tus equipos** para cerrar la sesión de cualquiera.
+- Google Calendar en los dos sentidos: trae tus eventos (con hora y de día completo), envía lo que creas, cambias o borras en la app, sincroniza cada 5 minutos y al momento tras cada cambio, y se puede desconectar. Estado en el Calendario y en Ajustes.
+- Modo local: sin Google configurado, un único usuario, solo en este equipo, y la app entra sola.
+- `SEGURIDAD.md`: qué se protege, cómo y qué falta, con una lista de comprobación para cada cambio.
+- Protecciones del servidor: comprobación de la cabecera `Host`, límites de peticiones, cabeceras de seguridad, cuerpo máximo de 256 KB, errores genéricos y registro sin datos sensibles. El servidor no arranca con configuraciones inseguras.
+- Protecciones de la app: política de contenido (CSP), sin permisos del navegador, sin páginas externas dentro de la app y origen exacto en la navegación.
+- Tokens de Google cifrados con AES-256-GCM (`CLAVE_CIFRADO`; en el Mac se crea sola).
+- Rutas nuevas: `/auth/*`, `/invitaciones`, `/usuarios` y `/calendario/google`.
+- Migración `0002`: usuarios, invitaciones, cuentas de Google y dueño en todas las tablas. Los datos de la 0.2.x pasan al usuario propietario.
+- 58 pruebas nuevas (134 en total), entre ellas el aislamiento entre usuarios en todas las rutas.
+- Revisión de seguridad con el plugin securitymaxxing antes de publicar: sin problemas que bloqueen; se corrigieron los cuatro hallazgos (ver SEGURIDAD.md).
+
+### Cambiado
+- `API_TOKEN` desaparece: cada equipo inicia sesión.
+- "Restablecer datos de demostración" pasa a "Cargar datos de ejemplo" y solo afecta a tu cuenta.
+- El orden de los hitos: después de las cuentas, la nube; después, Claude.
+
 ## [0.2.2] - 2026-11-27
 
 ### Cambiado

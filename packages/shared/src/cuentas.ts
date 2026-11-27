@@ -1,0 +1,141 @@
+import { z } from 'zod';
+
+/** Papel de cada usuario: el administrador invita y gestiona el acceso de los demás. */
+export const ROLES = ['admin', 'usuario'] as const;
+export type Rol = (typeof ROLES)[number];
+
+/** Cómo se entra en este servidor: con Google o, sin Google configurado, en modo local. */
+export const MODOS_ACCESO = ['google', 'local'] as const;
+export type ModoAcceso = (typeof MODOS_ACCESO)[number];
+
+/** Correo normalizado: sin espacios y en minúsculas. */
+export const CorreoSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email('El correo no es válido').max(254, 'El correo es demasiado largo'));
+
+/** Lo que el servidor cuenta de sí mismo antes de iniciar sesión (ruta pública). */
+export interface ConfiguracionAcceso {
+  modo: ModoAcceso;
+  /** Solo con invitación (siempre, en modo Google). */
+  soloInvitacion: boolean;
+}
+
+export interface Usuario {
+  id: string;
+  email: string;
+  nombre: string | null;
+  fotoUrl: string | null;
+  rol: Rol;
+  creadoEn: string;
+}
+
+/** Estado de la conexión con Google Calendar. */
+export interface EstadoCalendarioGoogle {
+  conectado: boolean;
+  /** La conexión existe pero Google la rechaza: hay que volver a entrar con Google. */
+  necesitaReconectar: boolean;
+  ultimaSincronizacion: string | null;
+  ultimoError: string | null;
+}
+
+export interface Yo {
+  usuario: Usuario;
+  dispositivoId: string;
+  calendario: EstadoCalendarioGoogle;
+}
+
+/** Un equipo con la sesión abierta. */
+export interface Sesion {
+  id: string;
+  nombre: string;
+  plataforma: string | null;
+  creadoEn: string;
+  ultimoAcceso: string | null;
+  /** Es el equipo desde el que se hace la consulta. */
+  actual: boolean;
+}
+
+/** Plataformas desde las que se puede iniciar sesión. */
+export const PLATAFORMAS = ['mac', 'windows', 'linux', 'web', 'movil'] as const;
+export type Plataforma = (typeof PLATAFORMAS)[number];
+
+const NombreDispositivoSchema = z.string().trim().min(1).max(80);
+
+/**
+ * Inicio de sesión con Google desde la app de escritorio.
+ * - puerto: puerto local (127.0.0.1) donde la app espera la vuelta del navegador.
+ * - desafio: SHA-256 (base64url) de un secreto que solo conoce la app; lo presenta al canjear.
+ */
+export const IniciarGoogleSchema = z.object({
+  puerto: z.number().int().min(1024).max(65535),
+  desafio: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'El desafío no es válido'),
+  dispositivo: NombreDispositivoSchema,
+  plataforma: z.enum(PLATAFORMAS),
+});
+export type IniciarGoogle = z.infer<typeof IniciarGoogleSchema>;
+
+export interface InicioGoogle {
+  solicitudId: string;
+  url: string;
+}
+
+/** Cambiar el código de un solo uso que llega por el navegador por una sesión. */
+export const CanjearSchema = z.object({
+  solicitudId: z.uuid(),
+  codigo: z.string().min(20).max(200),
+  verificador: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/, 'El verificador no es válido'),
+});
+export type Canjear = z.infer<typeof CanjearSchema>;
+
+export const EntrarLocalSchema = z.object({
+  dispositivo: NombreDispositivoSchema,
+  plataforma: z.enum(PLATAFORMAS),
+});
+export type EntrarLocal = z.infer<typeof EntrarLocalSchema>;
+
+/** Lo que recibe la app al iniciar sesión. El token solo lo guarda el proceso principal. */
+export interface SesionIniciada {
+  token: string;
+  usuario: Usuario;
+}
+
+/** Motivos por los que no se pudo iniciar sesión, para mostrar un mensaje claro. */
+export const ERRORES_ACCESO = [
+  'no_invitado',
+  'correo_no_verificado',
+  'cuenta_desactivada',
+  'cancelado',
+  'caducado',
+  'error_google',
+] as const;
+export type ErrorAcceso = (typeof ERRORES_ACCESO)[number];
+
+// --- Invitaciones (solo administradores) ---
+
+export const InvitarSchema = z.object({ email: CorreoSchema });
+export type Invitar = z.infer<typeof InvitarSchema>;
+
+export const ESTADOS_INVITACION = ['pendiente', 'aceptada', 'revocada', 'caducada'] as const;
+export type EstadoInvitacion = (typeof ESTADOS_INVITACION)[number];
+
+export interface Invitacion {
+  id: string;
+  email: string;
+  estado: EstadoInvitacion;
+  creadaEn: string;
+  caducaEn: string;
+  aceptadaEn: string | null;
+}
+
+/** Días que dura una invitación sin usar. */
+export const DIAS_INVITACION = 30;
+
+export interface UsuarioAdmin extends Usuario {
+  activo: boolean;
+  ultimoAcceso: string | null;
+}
+
+export const UsuarioAdminEditarSchema = z.object({ activo: z.boolean() });
+export type UsuarioAdminEditar = z.infer<typeof UsuarioAdminEditarSchema>;

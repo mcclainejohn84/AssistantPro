@@ -4,6 +4,7 @@ import {
   ChartCandlestick,
   Cloud,
   Flame,
+  LogOut,
   House,
   ListChecks,
   Newspaper,
@@ -13,11 +14,14 @@ import {
   Trophy,
   type LucideIcon,
 } from 'lucide-react';
-import { useHabitos, useProgreso, useResumenTareas, useSalud } from '@/lib/consultas';
+import { useAjustes, useHabitos, useProgreso, useResumenTareas, useSalud } from '@/lib/consultas';
 import { numero } from '@/lib/formato';
 import type { Seccion } from '@/lib/navegacion';
 import { useAvisos } from '@/lib/recompensas';
+import { useYo } from '@/lib/cuentas';
+import { salir } from '@/lib/sesion';
 import { Anillo } from './graficos';
+import { Avatar, Logo } from './Marca';
 import { Barra, unir } from './ui';
 
 interface Elemento {
@@ -40,7 +44,7 @@ const PRINCIPALES: Elemento[] = [
 const PROXIMAMENTE: { nombre: string; icono: LucideIcon; descripcion: string }[] = [
   { nombre: 'Mercados', icono: ChartCandlestick, descripcion: 'Tu cartera, cotizaciones y eventos que mueven el mercado' },
   { nombre: 'Asistente IA', icono: Bot, descripcion: 'Pregunta lo que quieras con Claude: "¿qué tengo esta semana?"' },
-  { nombre: 'Tu cuenta', icono: Cloud, descripcion: 'Inicia sesión y ten los mismos datos en el Mac y en el PC' },
+  { nombre: 'En la nube', icono: Cloud, descripcion: 'Los mismos datos en el Mac y en el PC, estés donde estés' },
   { nombre: 'App móvil', icono: Smartphone, descripcion: 'Los mismos datos en tu teléfono' },
 ];
 
@@ -49,6 +53,12 @@ export function BarraLateral({ seccion, onIr }: { seccion: Seccion; onIr: (secci
   const { data: habitos } = useHabitos();
   const { data: progreso } = useProgreso();
   const { data: salud, isError: sinServidor } = useSalud();
+  const { data: yo } = useYo();
+  const { data: ajustes } = useAjustes();
+  // En modo local no hay cuenta de Google: se usa el nombre de las preferencias.
+  const esLocal = yo?.usuario.email === 'propietario@local';
+  const nombre = yo?.usuario.nombre ?? (esLocal ? ajustes?.nombre || 'Modo local' : yo?.usuario.email) ?? 'Tu cuenta';
+  const usuarioVisible = yo ? { ...yo.usuario, nombre, email: esLocal ? nombre : yo.usuario.email } : undefined;
   const { avisar } = useAvisos();
   const esMac = window.asistente?.plataforma === 'darwin';
 
@@ -65,15 +75,7 @@ export function BarraLateral({ seccion, onIr }: { seccion: Seccion; onIr: (secci
   return (
     <aside className="arrastrable flex h-full w-[256px] shrink-0 flex-col border-r border-linea bg-lateral">
       <div className={unir('flex items-center gap-3 px-6 pb-7', esMac ? 'pt-14' : 'pt-7')}>
-        <div
-          className="grid size-9 place-items-center rounded-[11px] shadow-[0_6px_20px_-6px_rgba(255,160,60,0.7)]"
-          style={{ background: 'conic-gradient(from 210deg at 50% 50%, #ffb547, #ff8a3d, #ffd28a, #ffb547)' }}
-        >
-          <svg viewBox="0 0 24 24" className="size-[19px]" fill="none" stroke="#12110f" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M5 19 12 4l7 15" />
-            <path d="M8.2 13h7.6" />
-          </svg>
-        </div>
+        <Logo tamano={36} />
         <div>
           <p className="titulo-display text-[19px] leading-none font-semibold">AssistantPro</p>
           <p className="mt-1 text-[11px] text-tinta-3">Tu vida, en orden</p>
@@ -147,23 +149,38 @@ export function BarraLateral({ seccion, onIr }: { seccion: Seccion; onIr: (secci
             </div>
           </button>
         )}
-        <button
-          onClick={() => onIr('ajustes')}
-          className={unir(
-            'flex h-10 w-full items-center gap-3 rounded-xl px-3 text-[14px] transition',
-            seccion === 'ajustes' ? 'bg-elevado text-tinta' : 'text-tinta-2 hover:bg-panel hover:text-tinta',
-          )}
-        >
-          <Settings className={unir('size-[18px]', seccion === 'ajustes' ? 'text-acento' : 'text-tinta-3')} />
-          <span className="flex-1 text-left font-medium">Ajustes</span>
-          <span
-            className="flex items-center gap-1.5 text-[11px] text-tinta-3"
-            title={sinServidor ? 'Sin conexión con el servidor' : `Servidor ${salud?.version ?? ''}`}
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => onIr('ajustes')}
+            title="Ajustes"
+            className={unir(
+              'flex h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 text-left transition',
+              seccion === 'ajustes' ? 'bg-elevado' : 'hover:bg-panel',
+            )}
           >
-            <span className={unir('size-2 rounded-full', sinServidor ? 'bg-peligro' : salud ? 'bg-verde' : 'bg-tinta-3')} />
-            {sinServidor ? 'Sin conexión' : salud ? `v${salud.version}` : ''}
-          </span>
-        </button>
+            <Avatar usuario={usuarioVisible} tamano={30} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-semibold text-tinta">{nombre}</span>
+              <span
+                className="flex items-center gap-1.5 text-[11px] text-tinta-3"
+                title={sinServidor ? 'Sin conexión con el servidor' : `Servidor ${salud?.version ?? ''}`}
+              >
+                <span className={unir('size-1.5 rounded-full', sinServidor ? 'bg-peligro' : salud ? 'bg-verde' : 'bg-tinta-3')} />
+                {sinServidor ? 'Sin conexión' : salud ? `v${salud.version}` : 'Conectando…'}
+              </span>
+            </span>
+            <Settings className={unir('size-[17px] shrink-0', seccion === 'ajustes' ? 'text-acento' : 'text-tinta-3')} />
+          </button>
+          {window.asistente && (
+            <button
+              onClick={() => void salir()}
+              title="Cerrar sesión"
+              className="grid size-9 shrink-0 place-items-center rounded-xl text-tinta-3 transition hover:bg-panel hover:text-tinta"
+            >
+              <LogOut className="size-[17px]" />
+            </button>
+          )}
+        </div>
       </div>
     </aside>
   );

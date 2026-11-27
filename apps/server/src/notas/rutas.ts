@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import {
   NotaBorrarSchema,
@@ -6,33 +6,24 @@ import {
   NotaEditarSchema,
   NotasConsultaSchema,
 } from '@asistente/shared';
+import { contextoDe } from '../auth/peticion';
 import type { BaseDeDatos } from '../db/conexion';
 import { validar } from '../validar';
-import {
-  borrarNota,
-  crearNota,
-  editarNota,
-  listarNotas,
-  obtenerNota,
-  type Contexto,
-} from './servicio';
+import { borrarNota, crearNota, editarNota, listarNotas, obtenerNota } from './servicio';
 
 const ParametrosId = z.object({ id: z.uuid('El id debe ser un UUID') });
-
-/** Hasta el hito 3 hay un único token, así que no se sabe qué dispositivo hace el cambio. */
-const contextoDe = (_peticion: FastifyRequest): Contexto => ({ dispositivoId: null });
 
 export const rutasNotas =
   (db: BaseDeDatos): FastifyPluginAsync =>
   async (app) => {
     app.get('/notas', async (peticion) => {
       const consulta = validar(NotasConsultaSchema, peticion.query);
-      return { notas: await listarNotas(db, consulta) };
+      return { notas: await listarNotas(db, contextoDe(peticion), consulta) };
     });
 
     app.get('/notas/:id', async (peticion) => {
       const { id } = validar(ParametrosId, peticion.params);
-      return obtenerNota(db, id);
+      return obtenerNota(db, contextoDe(peticion), id);
     });
 
     app.post('/notas', async (peticion, respuesta) => {

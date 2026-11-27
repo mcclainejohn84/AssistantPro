@@ -1,39 +1,116 @@
+import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type { InjectOptions } from 'fastify';
+import type { IdentidadGoogle } from '../src/google/proveedor';
 import { construirApp } from '../src/app';
+import { crearSesion } from '../src/auth/sesiones';
+import { crearCifrador, generarClave } from '../src/cifrado';
 import { abrirBaseDeDatos } from '../src/db/conexion';
+import { ID_PROPIETARIO, usuarios } from '../src/db/schema';
 import { crearServicioNoticias, type Descargar } from '../src/noticias/servicio';
+import { crearGoogleFalso } from './google-falso';
 
-export const TOKEN = 'token-de-prueba';
+export const ADMIN = 'admin@ejemplo.com';
+export const URL_PUBLICA = 'http://127.0.0.1:3050';
 
 /** Sin conexión por defecto: las pruebas nunca dependen de internet. */
 const sinConexion: Descargar = async () => {
   throw new Error('Sin conexión en las pruebas');
 };
 
-/** Servidor con una base de datos PGlite en memoria, recién migrada. */
-export async function crearEntorno({ descargar = sinConexion }: { descargar?: Descargar } = {}) {
+interface OpcionesEntorno {
+  descargar?: Descargar;
+  modo?: 'google' | 'local';
+  hostsPermitidos?: string[] | null;
+  /** Límites reales de peticiones (por defecto se multiplican para poder repetir flujos). */
+  limitesReales?: boolean;
+}
+
+/**
+ * Servidor con una base de datos PGlite en memoria, recién migrada, y un Google de mentira.
+ * `peticion` va con la sesión del usuario propietario (el de los datos de la 0.2.x).
+ */
+export async function crearEntorno({
+  descargar = sinConexion,
+  modo = 'google',
+  hostsPermitidos = null,
+  limitesReales = false,
+}: OpcionesEntorno = {}) {
   const conexion = await abrirBaseDeDatos({
     databaseUrl: undefined,
     datosDir: null,
     migracionesDir: path.resolve(import.meta.dirname, '../drizzle'),
   });
-  const app = construirApp({
+  const google = crearGoogleFalso();
+  const construida = construirApp({
     db: conexion.db,
-    apiToken: TOKEN,
+    modo,
+    google:
+      modo === 'google'
+        ? { proveedor: google.proveedor, cifrador: crearCifrador(generarClave()), adminEmail: ADMIN, urlPublica: URL_PUBLICA }
+        : undefined,
+    hostsPermitidos,
+    limitePeticiones: limitesReales ? 600 : 100_000,
+    multiplicadorLimites: limitesReales ? 1 : 1000,
     noticias: crearServicioNoticias({ descargar }),
   });
+  const { app } = construida;
   await app.ready();
+
+  const { token } = await crearSesion(conexion.db, { usuarioId: ID_PROPIETARIO, nombre: 'Pruebas', plataforma: 'mac' });
+
+  const conToken =
+    (tokenDeSesion: string) =>
+    (opciones: InjectOptions) =>
+      app.inject({ ...opciones, headers: { authorization: `Bearer ${tokenDeSesion}`, ...opciones.headers } });
+
+  /** Crea un usuario con su sesión, sin pasar por Google (para probar el aislamiento). */
+  async function nuevoUsuario(email: string, rol: 'admin' | 'usuario' = 'usuario') {
+    const [usuario] = await conexion.db.insert(usuarios).values({ email, rol, googleSub: `sub-${email}` }).returning();
+    const sesion = await crearSesion(conexion.db, { usuarioId: usuario!.id, nombre: 'Pruebas', plataforma: 'mac' });
+    return { usuarioId: usuario!.id, token: sesion.token, peticion: conToken(sesion.token) };
+  }
+
+  /** Recorre el inicio de sesión con Google entero, como la app de escritorio. */
+  async function entrarConGoogle(quien: IdentidadGoogle, opciones: { alcances?: string[] } = {}) {
+    const verificador = randomBytes(32).toString('base64url');
+    const desafio = createHash('sha256').update(verificador).digest('base64url');
+    const inicio = await app.inject({
+      method: 'POST',
+      url: '/auth/google/iniciar',
+      payload: { puerto: 45_678, desafio, dispositivo: 'Mac de pruebas', plataforma: 'mac' },
+    });
+    const { solicitudId, url } = inicio.json() as { solicitudId: string; url: string };
+    const { state, code } = google.autorizar(url, quien, opciones.alcances);
+    const vuelta = await app.inject({ method: 'GET', url: `/auth/google/callback?${new URLSearchParams({ state, code })}` });
+    const destino = vuelta.headers.location ? new URL(String(vuelta.headers.location)) : null;
+    const codigo = destino?.searchParams.get('codigo') ?? null;
+    const error = destino?.searchParams.get('error') ?? null;
+    const canjear = (datos: { codigo?: string; verificador?: string } = {}) =>
+      app.inject({
+        method: 'POST',
+        url: '/auth/google/canjear',
+        payload: { solicitudId, codigo: datos.codigo ?? codigo, verificador: datos.verificador ?? verificador },
+      });
+    let token: string | null = null;
+    if (codigo) {
+      const respuesta = await canjear();
+      if (respuesta.statusCode === 200) token = respuesta.json().token;
+    }
+    return { solicitudId, state, code, vuelta, destino, codigo, error, verificador, canjear, token, peticion: token ? conToken(token) : null };
+  }
 
   return {
     app,
     db: conexion.db,
-    /** Petición autenticada con el token de prueba. */
-    peticion: (opciones: InjectOptions) =>
-      app.inject({
-        ...opciones,
-        headers: { authorization: `Bearer ${TOKEN}`, ...opciones.headers },
-      }),
+    google,
+    construida,
+    token,
+    /** Petición autenticada como el usuario propietario. */
+    peticion: conToken(token),
+    conToken,
+    nuevoUsuario,
+    entrarConGoogle,
     cerrar: async () => {
       await app.close();
       await conexion.cerrar();

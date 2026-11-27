@@ -1,12 +1,14 @@
 # Estado del proyecto
 
-Versión actual: 0.2.2 (27 de noviembre de 2026)
+Versión actual: 0.3.0 (27 de noviembre de 2026)
 
-**AssistantPro** ya es un prototipo completo para enseñar: una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, noticias en español e inglés, notas y un sistema de puntos y niveles. La primera vez que arranca carga datos de ejemplo (seis semanas de historial) para que todo se vea vivo desde el primer minuto. Se arranca con `pnpm dev`.
+**AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, noticias en español e inglés, notas y un sistema de puntos y niveles.
 
-Es un prototipo: todo funciona y se guarda, pero de momento en local, en un solo ordenador.
+Desde la 0.3.0 tiene **cuentas de usuario**. Se entra con Google y solo con invitación, cada persona ve solo sus datos y Google Calendar se sincroniza en los dos sentidos. Sin Google configurado, funciona en modo local: un solo usuario, solo en este equipo.
 
-La 0.2.1 corrige el arranque en el Mac: Electron ya se descarga solo la primera vez. En la 0.2.2 WhatsApp sale del plan: lo que iba a hacer pasa a la sección Asistente de la app y a una app ligera para el móvil.
+Se arranca con `pnpm dev`. Cómo configurar Google e invitar: [README](README.md#entrar-con-google). Qué se protege y cómo: [SEGURIDAD.md](SEGURIDAD.md).
+
+De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde equipos que lleguen a él. La nube es el siguiente hito.
 
 ## Hitos
 
@@ -15,55 +17,76 @@ La 0.2.1 corrige el arranque en el Mac: Electron ya se descarga solo la primera 
 | 0 | Estructura del repositorio | Hecho | 0.1.0 |
 | 1 | Servidor, esquema de datos y API de notas | Hecho | 0.1.0 |
 | 2 | Prototipo para enseñar: app de escritorio, tareas, calendario, hábitos, noticias, notas, puntos y niveles | Hecho | 0.2.0 |
-| 3 | Claude y la sección Asistente: escribir o dictar, preguntar y recibir el resumen del día | Siguiente | 0.3.0 |
-| 4 | Cuentas de usuario, servidor en la nube y sincronización entre el Mac y el PC | Pendiente | 0.4.0 |
-| 5 | Google Calendar en los dos sentidos y recordatorios con aviso | Pendiente | 0.5.0 |
-| 6 | App ligera para el móvil: apuntar, resumen del día y avisos | Pendiente | 0.6.0 |
-| — | WhatsApp | Aparcado: sin él de momento; el diseño deja preparada cualquier vía de entrada | — |
+| 3 | Cuentas: entrar con Google, invitaciones, varios usuarios y Google Calendar en los dos sentidos | Hecho | 0.3.0 |
+| 4 | Servidor en la nube (Oracle + Neon), sincronización al momento entre equipos e instaladores para Mac y Windows | Siguiente | 0.4.0 |
+| 5 | Claude y la sección Asistente: escribir o dictar, preguntar y recibir el resumen del día | Pendiente | 0.5.0 |
+| 6 | Recordatorios con aviso | Pendiente | 0.6.0 |
+| 7 | App ligera para el móvil: apuntar, resumen del día y avisos | Pendiente | 0.7.0 |
+| — | WhatsApp | Aparcado: el diseño deja preparada cualquier vía de entrada | — |
 
 ## Qué funciona
+
+**Cuentas y seguridad**
+
+- **Entrar con Google** desde la app: se abre el navegador del sistema y la app vuelve sola. En la página de Google, así que tu contraseña nunca pasa por AssistantPro.
+- **Solo con invitación.** El administrador (`ADMIN_EMAIL`) invita desde Ajustes, se copia un mensaje para enviar, y la invitación vale 30 días. También puede quitar y devolver el acceso.
+- **Cada usuario solo ve lo suyo**, comprobado por pruebas automáticas en todas las rutas.
+- **Tus equipos:** cada uno con su sesión, guardada cifrada en el Llavero del Mac o en DPAPI de Windows. Se pueden cerrar desde cualquier otro.
+- Protecciones del servidor y de la app descritas en [SEGURIDAD.md](SEGURIDAD.md).
 
 **App de escritorio (Mac y Windows, con Electron)**
 
 - **Inicio:** saludo, progreso del día, agenda de hoy con la hora actual, tareas y hábitos de hoy para marcar sin salir, noticias para ti, nivel, racha y gráfico de actividad.
 - **Tareas:** vistas Hoy, Próximas, Todas y Completadas; listas (Trabajo, Casa, Finanzas…); prioridad y fecha; atrasadas en rojo; panel de detalle para editar.
-- **Calendario:** mes completo con colores por categoría, panel del día, crear y editar eventos (también de día completo).
+- **Calendario:** mes completo con colores por categoría, panel del día, crear y editar eventos (también de día completo). Con **Google Calendar** conectado, los eventos van y vienen en los dos sentidos (cada 5 minutos y al momento tras cada cambio).
 - **Hábitos:** las tareas diarias permanentes ("15 minutos de ejercicio todos los días"), con días de la semana, racha, mejor racha, cumplimiento a 30 días y mapa de las últimas 8 semanas.
-- **Noticias:** titulares de Google Noticias sobre tus temas, en español y en inglés, con filtro por tema e idioma. Los temas se eligen en "Mis temas".
+- **Noticias:** titulares de Google Noticias sobre tus temas, en español y en inglés, con filtro por tema e idioma.
 - **Notas:** escribir, buscar y etiquetar con `#etiqueta`.
-- **Progreso:** 9 niveles, puntos por cada acción (tarea 5–15, hábito 10, evento 5, nota 2, +25 cada 7 días de racha), 9 logros y actividad reciente. Los avisos de puntos y la celebración al subir de nivel salen en toda la app.
-- **Captura rápida (⌘K):** escribes "Dentista el martes a las 17:30" y, mientras escribes, ves si será una tarea, un evento, un hábito o una nota, con la fecha ya entendida.
-- **Ajustes:** tu nombre, estado del servidor, restablecer los datos de ejemplo y atajos de teclado.
-- Atajos: ⌘K captura rápida, ⌘1…⌘8 cambian de sección.
+- **Progreso:** 9 niveles, puntos por cada acción (tarea 5–15, hábito 10, evento 5, nota 2, +25 cada 7 días de racha) y 9 logros.
+- **Captura rápida (⌘K):** escribes "Dentista el martes a las 17:30" y ves si será una tarea, un evento, un hábito o una nota.
+- **Ajustes:**
+  - Tu cuenta y Google Calendar (sincronizar, conectar, desconectar).
+  - Preferencias.
+  - Tus equipos.
+  - Invitaciones y personas con acceso (solo el administrador).
+  - Conexión, datos de ejemplo y atajos.
 
 **Servidor**
 
-- API para notas, tareas, eventos, hábitos, temas de noticias, noticias, progreso, captura y ajustes (ver README).
-- Cada registro lleva versión y borrado lógico, y cada cambio se anota en un registro ordenado: la base de la futura sincronización entre dispositivos.
-- Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`. Las bases de datos de la 0.1.x se actualizan solas.
-- Datos de ejemplo en el primer arranque (`DATOS_DEMO=no` para no cargarlos).
-- 76 pruebas automáticas.
+- API para cuentas, invitaciones, Google Calendar, notas, tareas, eventos, hábitos, temas, noticias, progreso, captura y ajustes (ver README).
+- Cada registro tiene dueño, versión y borrado lógico, y cada cambio se anota en el registro de cambios del usuario: la base de la sincronización entre equipos.
+- Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`. Las bases de datos de la 0.1.x y 0.2.x se actualizan solas.
+- 134 pruebas automáticas, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
 
 ## Limitaciones conocidas
 
-- **La captura rápida usa reglas, no IA:** entiende frases habituales en español ("mañana", "el martes a las 17:30", "todos los días", "urgente"), pero no cualquier frase. Claude llega en el hito 3.
-- **Noticias:** necesitan internet. Sin conexión se ven titulares de ejemplo, claramente marcados.
-- **Un solo ordenador:** el servidor corre en tu Mac; la sincronización con otros dispositivos llega en el hito 4.
-- Google Calendar, la cuenta en la nube, Mercados, el Asistente, Telegram y la app móvil aparecen como "Próximamente".
-- La app no está firmada ni empaquetada como instalador: se arranca desde el código con `pnpm dev`.
-- Hay un único token de acceso; el inicio de sesión por dispositivo llega con la nube.
+- **Un solo servidor, en tu Mac:**
+  - Los invitados solo pueden entrar desde un equipo que llegue a él.
+  - Los cambios entre equipos no llegan al momento: hay que recargar.
+  - Las dos cosas se resuelven con la nube (hito 4).
+- **Aviso de Google** "app no verificada" al entrar: normal en una app personal; hasta 100 usuarios. Para abrirla al público hay que pasar la verificación de Google.
+- **Google Calendar:**
+  - Solo el calendario principal.
+  - Se traen los eventos desde hace 60 días.
+  - Los eventos que ya tenías en la app antes de conectar no se suben a Google.
+  - Los datos de ejemplo no se suben nunca.
+- **Captura rápida con reglas**, no con IA: entiende frases habituales, no cualquier frase. Claude llega en el hito 5.
+- **Noticias:** necesitan internet; sin conexión se ven titulares de ejemplo, marcados como tales.
+- **App sin instalador ni firma:** se arranca con `pnpm dev`.
+- Más detalles de seguridad pendientes en [SEGURIDAD.md](SEGURIDAD.md#lo-que-falta-conocido).
 
 ## Siguiente paso
 
-Decidir el orden: Claude y el Asistente (hito 3) o cuentas de usuario y nube (hito 4) primero. Con cuentas, cada persona entra con su usuario y solo ve sus datos, lo que también abre la puerta a más usuarios.
-
-- [x] Repositorio en GitHub: https://github.com/mcclainejohn84/AssistantPro
-- [ ] Vincular la cuenta de GitHub con Claude para poder subir el código.
-- [ ] Para Claude: una clave de API, que irá en `apps/server/.env` y nunca en el código.
-- [ ] Para la nube: cuentas en Oracle Cloud y en Neon.
+1. Configurar "Entrar con Google" (10 minutos, guía en el README) y probarlo: entrar, ver tu Google Calendar en la app e invitar a alguien.
+2. Hito 4, la nube. Hace falta:
+   - [ ] Cuenta en Oracle Cloud (pide tarjeta para verificar; no cobra si nos quedamos en lo gratuito).
+   - [ ] Cuenta en Neon.
+   - [ ] Un dominio (opcional; se puede empezar con uno gratuito).
+   - [ ] Instalar la app de Claude en el repositorio de GitHub para poder subir el código.
 
 ## Dónde está cada cosa
 
 - Requisitos y plan del prototipo: [documento del proyecto](https://claude.ai/artifact/4eT2iK1nj6NBtEd16HR2AC)
-- Cómo instalar, arrancar y usar: [README.md](README.md)
+- Cómo instalar, arrancar, configurar Google e invitar: [README.md](README.md)
+- Seguridad: [SEGURIDAD.md](SEGURIDAD.md)
 - Historial de versiones: [CHANGELOG.md](CHANGELOG.md)

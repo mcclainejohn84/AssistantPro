@@ -1,26 +1,22 @@
 import { and, arrayContains, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { PUNTOS, type Nota, type NotaCrear, type NotaEditar, type NotasConsulta } from '@asistente/shared';
-import { registrarCambio } from '../cambios/registro';
-import type { BaseDeDatos, Transaccion } from '../db/conexion';
+import type { BaseDeDatos } from '../db/conexion';
 import { notas } from '../db/schema';
-import { conflictoDeVersion, ErrorApi, noEncontrado } from '../errores';
 import { otorgarPuntos } from '../progreso/puntos';
-import type { Contexto } from '../sincronizado';
+import { camposComunes, deUsuario, tablaSincronizada, type Contexto } from '../sincronizado';
 
 export type { Contexto };
+
+const tabla = tablaSincronizada(notas, 'notas', 'La nota');
 
 type FilaNota = typeof notas.$inferSelect;
 
 function aNota(fila: FilaNota): Nota {
   return {
-    id: fila.id,
+    ...camposComunes(fila),
     texto: fila.texto,
     etiquetas: fila.etiquetas,
     capturaId: fila.capturaId,
-    creadoEn: fila.creadoEn.toISOString(),
-    modificadoEn: fila.modificadoEn.toISOString(),
-    version: fila.version,
-    borrado: fila.borrado,
   };
 }
 
@@ -29,9 +25,9 @@ function escaparLike(texto: string): string {
   return texto.replace(/[\\%_]/g, '\\$&');
 }
 
-/** Notas no borradas, de la más reciente a la más antigua. */
-export async function listarNotas(db: BaseDeDatos, consulta: NotasConsulta): Promise<Nota[]> {
-  const condiciones: SQL[] = [eq(notas.borrado, false)];
+/** Notas no borradas del usuario, de la más reciente a la más antigua. */
+export async function listarNotas(db: BaseDeDatos, contexto: Contexto, consulta: NotasConsulta): Promise<Nota[]> {
+  const condiciones: SQL[] = [deUsuario(notas, contexto), eq(notas.borrado, false)];
 
   if (consulta.q) {
     const patron = `%${escaparLike(consulta.q)}%`;
@@ -54,13 +50,8 @@ export async function listarNotas(db: BaseDeDatos, consulta: NotasConsulta): Pro
   return filas.map(aNota);
 }
 
-export async function obtenerNota(db: BaseDeDatos, id: string): Promise<Nota> {
-  const [fila] = await db
-    .select()
-    .from(notas)
-    .where(and(eq(notas.id, id), eq(notas.borrado, false)));
-  if (!fila) throw noEncontrado('La nota');
-  return aNota(fila);
+export async function obtenerNota(db: BaseDeDatos, contexto: Contexto, id: string): Promise<Nota> {
+  return aNota(await tabla.obtener(db, id, contexto));
 }
 
 export async function crearNota(
@@ -70,29 +61,18 @@ export async function crearNota(
   opciones: { capturaId?: string; creadoEn?: Date } = {},
 ): Promise<Nota> {
   return db.transaction(async (tx) => {
-    const [fila] = await tx
-      .insert(notas)
-      .values({
+    const fila = await tabla.crear(
+      tx,
+      {
         id: datos.id,
         texto: datos.texto,
         etiquetas: datos.etiquetas,
         capturaId: opciones.capturaId ?? null,
         ...(opciones.creadoEn && { creadoEn: opciones.creadoEn, modificadoEn: opciones.creadoEn }),
-      })
-      .onConflictDoNothing({ target: notas.id })
-      .returning();
-    if (!fila) {
-      throw new ErrorApi(409, 'id_duplicado', 'Ya existe una nota con ese id');
-    }
-
-    await registrarCambio(tx, {
-      tabla: 'notas',
-      registroId: fila.id,
-      version: fila.version,
-      operacion: 'crear',
-      dispositivoId: contexto.dispositivoId,
-    });
-    await otorgarPuntos(tx, {
+      },
+      contexto,
+    );
+    await otorgarPuntos(tx, contexto, {
       tipo: 'nota',
       puntos: PUNTOS.nota,
       descripcion: 'Nota guardada',
@@ -103,76 +83,32 @@ export async function crearNota(
   });
 }
 
-export async function editarNota(
-  db: BaseDeDatos,
-  id: string,
-  datos: NotaEditar,
-  contexto: Contexto,
-): Promise<Nota> {
-  return db.transaction(async (tx) => {
-    const [fila] = await tx
-      .update(notas)
-      .set({
-        ...(datos.texto !== undefined && { texto: datos.texto }),
-        ...(datos.etiquetas !== undefined && { etiquetas: datos.etiquetas }),
-        version: sql`${notas.version} + 1`,
-        modificadoEn: sql`now()`,
-      })
-      .where(condicionDeEscritura(id, datos.version))
-      .returning();
-    if (!fila) throw await errorDeEscritura(tx, id);
-
-    await registrarCambio(tx, {
-      tabla: 'notas',
-      registroId: fila.id,
-      version: fila.version,
-      operacion: 'actualizar',
-      dispositivoId: contexto.dispositivoId,
-    });
-    return aNota(fila);
-  });
-}
-
-/** Borrado lógico: la nota sigue en la base de datos para que el borrado se sincronice. */
-export async function borrarNota(
-  db: BaseDeDatos,
-  id: string,
-  version: number | undefined,
-  contexto: Contexto,
-): Promise<void> {
-  await db.transaction(async (tx) => {
-    const [fila] = await tx
-      .update(notas)
-      .set({ borrado: true, version: sql`${notas.version} + 1`, modificadoEn: sql`now()` })
-      .where(condicionDeEscritura(id, version))
-      .returning({ id: notas.id, version: notas.version });
-    if (!fila) throw await errorDeEscritura(tx, id);
-
-    await registrarCambio(tx, {
-      tabla: 'notas',
-      registroId: fila.id,
-      version: fila.version,
-      operacion: 'borrar',
-      dispositivoId: contexto.dispositivoId,
-    });
-  });
-}
-
-/** Solo se escribe sobre notas no borradas y, si se indica, en la versión esperada. */
-function condicionDeEscritura(id: string, version: number | undefined): SQL | undefined {
-  return and(
-    eq(notas.id, id),
-    eq(notas.borrado, false),
-    version === undefined ? undefined : eq(notas.version, version),
+export async function editarNota(db: BaseDeDatos, id: string, datos: NotaEditar, contexto: Contexto): Promise<Nota> {
+  return db.transaction(async (tx) =>
+    aNota(
+      await tabla.actualizar(
+        tx,
+        id,
+        datos.version,
+        {
+          ...(datos.texto !== undefined && { texto: datos.texto }),
+          ...(datos.etiquetas !== undefined && { etiquetas: datos.etiquetas }),
+        },
+        contexto,
+      ),
+    ),
   );
 }
 
-/** Explica por qué no se pudo escribir: la nota no existe o tiene otra versión. */
-async function errorDeEscritura(tx: Transaccion, id: string): Promise<ErrorApi> {
-  const [actual] = await tx
-    .select({ version: notas.version, borrado: notas.borrado })
+/** Borrado lógico: la nota sigue en la base de datos para que el borrado se sincronice. */
+export async function borrarNota(db: BaseDeDatos, id: string, version: number | undefined, contexto: Contexto): Promise<void> {
+  await db.transaction((tx) => tabla.borrar(tx, id, version, contexto));
+}
+
+export async function contarNotas(db: BaseDeDatos, contexto: Contexto): Promise<number> {
+  const [fila] = await db
+    .select({ total: sql<string>`count(*)` })
     .from(notas)
-    .where(eq(notas.id, id));
-  if (!actual || actual.borrado) return noEncontrado('La nota');
-  return conflictoDeVersion(actual.version);
+    .where(and(deUsuario(notas, contexto), eq(notas.borrado, false)));
+  return Number(fila?.total ?? 0);
 }

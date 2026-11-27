@@ -1,16 +1,19 @@
 import { and, eq, sql, type SQL } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { TablaSincronizada } from '@asistente/shared';
 import { registrarCambio } from './cambios/registro';
 import type { BaseDeDatos, Transaccion } from './db/conexion';
 import { capturas, citas, habitos, intereses, notas, tareas } from './db/schema';
 import { conflictoDeVersion, ErrorApi, noEncontrado } from './errores';
 
-/** Quién hace el cambio. El dispositivo se rellenará cuando haya inicio de sesión por dispositivo. */
+/**
+ * Quién hace la operación. Sale siempre de la sesión verificada, nunca de la petición.
+ * Todas las consultas de datos de usuario filtran por `usuarioId` (ver SEGURIDAD.md).
+ */
 export interface Contexto {
+  usuarioId: string;
   dispositivoId: string | null;
 }
-
-export const SIN_DISPOSITIVO: Contexto = { dispositivoId: null };
 
 type TablaConSincronizacion =
   | typeof notas
@@ -20,9 +23,15 @@ type TablaConSincronizacion =
   | typeof intereses
   | typeof capturas;
 
+/** Condición "el registro es de este usuario" para cualquier tabla con dueño. */
+export function deUsuario(tabla: { usuarioId: AnyPgColumn }, contexto: Contexto): SQL {
+  return eq(tabla.usuarioId, contexto.usuarioId);
+}
+
 /**
- * Operaciones comunes a las tablas sincronizadas: crear, cambiar y borrar (borrado lógico),
- * con control de versiones y su anotación en el registro de cambios, en la misma transacción.
+ * Operaciones comunes a las tablas sincronizadas: leer, crear, cambiar y borrar (borrado lógico),
+ * siempre dentro de los datos del usuario del contexto, con control de versiones y su anotación
+ * en el registro de cambios, en la misma transacción.
  */
 export function tablaSincronizada<T extends TablaConSincronizacion>(
   tabla: T,
@@ -31,33 +40,38 @@ export function tablaSincronizada<T extends TablaConSincronizacion>(
   etiqueta: string,
 ) {
   type Fila = T['$inferSelect'];
-  type Valores = T['$inferInsert'];
-  // Todas comparten id, version y borrado; se usa una de ellas para que Drizzle conozca esas columnas.
+  type Valores = Omit<T['$inferInsert'], 'usuarioId'>;
+  // Todas comparten id, usuarioId, version y borrado; se usa una de ellas para que Drizzle conozca esas columnas.
   const columnas = tabla as unknown as typeof notas;
 
-  async function errorDeEscritura(tx: Transaccion, id: string): Promise<ErrorApi> {
+  /** El registro, solo si es del usuario. Lo de otro usuario no existe para él. */
+  function suyo(id: string, contexto: Contexto): SQL | undefined {
+    return and(eq(columnas.id, id), deUsuario(columnas, contexto));
+  }
+
+  async function errorDeEscritura(tx: Transaccion, id: string, contexto: Contexto): Promise<ErrorApi> {
     const [actual] = await tx
       .select({ version: columnas.version, borrado: columnas.borrado })
       .from(columnas)
-      .where(eq(columnas.id, id));
+      .where(suyo(id, contexto));
     if (!actual || actual.borrado) return noEncontrado(etiqueta);
     return conflictoDeVersion(actual.version);
   }
 
-  function condicion(id: string, version: number | undefined): SQL | undefined {
+  function condicion(id: string, version: number | undefined, contexto: Contexto): SQL | undefined {
     return and(
-      eq(columnas.id, id),
+      suyo(id, contexto),
       eq(columnas.borrado, false),
       version === undefined ? undefined : eq(columnas.version, version),
     );
   }
 
   return {
-    async obtener(db: BaseDeDatos | Transaccion, id: string): Promise<Fila> {
+    async obtener(db: BaseDeDatos | Transaccion, id: string, contexto: Contexto): Promise<Fila> {
       const [fila] = await db
         .select()
         .from(columnas)
-        .where(and(eq(columnas.id, id), eq(columnas.borrado, false)));
+        .where(and(suyo(id, contexto), eq(columnas.borrado, false)));
       if (!fila) throw noEncontrado(etiqueta);
       return fila as unknown as Fila;
     },
@@ -65,16 +79,16 @@ export function tablaSincronizada<T extends TablaConSincronizacion>(
     async crear(tx: Transaccion, valores: Valores, contexto: Contexto): Promise<Fila> {
       const [fila] = await tx
         .insert(columnas)
-        .values(valores as typeof notas.$inferInsert)
+        // El dueño siempre es el usuario de la sesión: se pone el último para que nada lo sustituya.
+        .values({ ...(valores as Omit<typeof notas.$inferInsert, 'usuarioId'>), usuarioId: contexto.usuarioId })
         .onConflictDoNothing({ target: columnas.id })
         .returning();
       if (!fila) throw new ErrorApi(409, 'id_duplicado', `Ya existe un registro con ese id`);
-      await registrarCambio(tx, {
+      await registrarCambio(tx, contexto, {
         tabla: nombre,
         registroId: fila.id,
         version: fila.version,
         operacion: 'crear',
-        dispositivoId: contexto.dispositivoId,
       });
       return fila as unknown as Fila;
     },
@@ -86,22 +100,22 @@ export function tablaSincronizada<T extends TablaConSincronizacion>(
       valores: Partial<Valores>,
       contexto: Contexto,
     ): Promise<Fila> {
+      const { usuarioId: _ignorado, ...permitidos } = valores as Partial<typeof notas.$inferInsert>;
       const [fila] = await tx
         .update(columnas)
         .set({
-          ...(valores as Partial<typeof notas.$inferInsert>),
+          ...permitidos,
           version: sql`${columnas.version} + 1`,
           modificadoEn: sql`now()`,
         })
-        .where(condicion(id, version))
+        .where(condicion(id, version, contexto))
         .returning();
-      if (!fila) throw await errorDeEscritura(tx, id);
-      await registrarCambio(tx, {
+      if (!fila) throw await errorDeEscritura(tx, id, contexto);
+      await registrarCambio(tx, contexto, {
         tabla: nombre,
         registroId: fila.id,
         version: fila.version,
         operacion: 'actualizar',
-        dispositivoId: contexto.dispositivoId,
       });
       return fila as unknown as Fila;
     },
@@ -110,21 +124,20 @@ export function tablaSincronizada<T extends TablaConSincronizacion>(
       const [fila] = await tx
         .update(columnas)
         .set({ borrado: true, version: sql`${columnas.version} + 1`, modificadoEn: sql`now()` })
-        .where(condicion(id, version))
+        .where(condicion(id, version, contexto))
         .returning({ id: columnas.id, version: columnas.version });
-      if (!fila) throw await errorDeEscritura(tx, id);
-      await registrarCambio(tx, {
+      if (!fila) throw await errorDeEscritura(tx, id, contexto);
+      await registrarCambio(tx, contexto, {
         tabla: nombre,
         registroId: fila.id,
         version: fila.version,
         operacion: 'borrar',
-        dispositivoId: contexto.dispositivoId,
       });
     },
   };
 }
 
-/** Campos sincronizados en formato de la API (fechas como texto ISO). */
+/** Campos sincronizados en formato de la API (fechas como texto ISO). El dueño no se devuelve. */
 export function camposComunes(fila: {
   id: string;
   creadoEn: Date;

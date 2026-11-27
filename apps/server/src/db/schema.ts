@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -18,6 +19,7 @@ import type {
   IconoHabito,
   Operacion,
   Prioridad,
+  Rol,
   TablaSincronizada,
   TipoPuntos,
 } from '@asistente/shared';
@@ -25,11 +27,100 @@ import type {
 const marcaDeTiempo = (nombre: string) => timestamp(nombre, { withTimezone: true, mode: 'date' });
 
 /**
+ * Usuario que existía antes de las cuentas (0.2.x) y dueño de los datos de este equipo.
+ * La migración 0002 le asigna los datos que ya había; en modo local es el único usuario, y en
+ * modo Google lo reclama el administrador (ADMIN_EMAIL) la primera vez que entra.
+ */
+export const ID_PROPIETARIO = '00000000-0000-4000-8000-000000000001';
+export const EMAIL_PROPIETARIO = 'propietario@local';
+
+// --- Cuentas (solo viven en el servidor) ---
+
+export const usuarios = pgTable('usuarios', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Siempre en minúsculas. */
+  email: text('email').notNull().unique(),
+  nombre: text('nombre'),
+  fotoUrl: text('foto_url'),
+  /** Identificador estable de la cuenta de Google ("sub"): el correo puede cambiar, esto no. */
+  googleSub: text('google_sub').unique(),
+  rol: text('rol').$type<Rol>().notNull().default('usuario'),
+  activo: boolean('activo').notNull().default(true),
+  creadoEn: marcaDeTiempo('creado_en').notNull().defaultNow(),
+  ultimoAcceso: marcaDeTiempo('ultimo_acceso'),
+});
+
+/** Solo entra quien tiene invitación. Las crea un administrador. */
+export const invitaciones = pgTable(
+  'invitaciones',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    email: text('email').notNull(),
+    invitadoPor: uuid('invitado_por')
+      .notNull()
+      .references(() => usuarios.id),
+    creadaEn: marcaDeTiempo('creada_en').notNull().defaultNow(),
+    caducaEn: marcaDeTiempo('caduca_en').notNull(),
+    aceptadaEn: marcaDeTiempo('aceptada_en'),
+    aceptadaPor: uuid('aceptada_por').references(() => usuarios.id),
+    revocada: boolean('revocada').notNull().default(false),
+  },
+  (t) => [index('invitaciones_email_idx').on(t.email)],
+);
+
+/**
+ * Conexión con Google de cada usuario. El token de refresco va cifrado (AES-256-GCM) con
+ * CLAVE_CIFRADO; el de acceso, que dura una hora, solo se guarda en memoria.
+ */
+export const cuentasGoogle = pgTable('cuentas_google', {
+  usuarioId: uuid('usuario_id')
+    .primaryKey()
+    .references(() => usuarios.id, { onDelete: 'cascade' }),
+  refreshTokenCifrado: text('refresh_token_cifrado'),
+  alcances: text('alcances').notNull(),
+  conectadaEn: marcaDeTiempo('conectada_en').notNull().defaultNow(),
+  /** Token de sincronización incremental del calendario principal. */
+  calendarioSyncToken: text('calendario_sync_token'),
+  ultimaSincronizacion: marcaDeTiempo('ultima_sincronizacion'),
+  ultimoError: text('ultimo_error'),
+  /** Google rechazó el token: hay que volver a entrar con Google. */
+  necesitaReconectar: boolean('necesita_reconectar').notNull().default(false),
+});
+
+/** Cada equipo con sesión abierta. Nunca se guarda el token, solo su huella (SHA-256). */
+export const dispositivos = pgTable(
+  'dispositivos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    usuarioId: uuid('usuario_id')
+      .notNull()
+      .references(() => usuarios.id),
+    nombre: text('nombre').notNull(),
+    plataforma: text('plataforma'),
+    tokenHash: text('token_hash').notNull().unique(),
+    creadoEn: marcaDeTiempo('creado_en').notNull().defaultNow(),
+    ultimoAcceso: marcaDeTiempo('ultimo_acceso'),
+    caducaEn: marcaDeTiempo('caduca_en').notNull(),
+    revocado: boolean('revocado').notNull().default(false),
+  },
+  (t) => [index('dispositivos_usuario_idx').on(t.usuarioId)],
+);
+
+// --- Datos de cada usuario ---
+
+/** Dueño de cada registro. Todas las consultas filtran por él (ver SEGURIDAD.md). */
+const duenio = () =>
+  uuid('usuario_id')
+    .notNull()
+    .references(() => usuarios.id);
+
+/**
  * Campos comunes de las tablas que se sincronizan con los dispositivos.
  * Preparan el modo sin conexión desde el principio (ver "Modelo de datos" en el plan).
  */
 const camposSincronizados = () => ({
   id: uuid('id').primaryKey().defaultRandom(),
+  usuarioId: duenio(),
   creadoEn: marcaDeTiempo('creado_en').notNull().defaultNow(),
   modificadoEn: marcaDeTiempo('modificado_en').notNull().defaultNow(),
   version: integer('version').notNull().default(1),
@@ -52,7 +143,7 @@ export const capturas = pgTable(
     error: text('error'),
     dispositivoId: uuid('dispositivo_id'),
   },
-  (t) => [index('capturas_modificado_idx').on(t.modificadoEn)],
+  (t) => [index('capturas_modificado_idx').on(t.usuarioId, t.modificadoEn)],
 );
 
 export const notas = pgTable(
@@ -67,7 +158,7 @@ export const notas = pgTable(
     capturaId: uuid('captura_id').references(() => capturas.id),
   },
   (t) => [
-    index('notas_modificado_idx').on(t.modificadoEn),
+    index('notas_modificado_idx').on(t.usuarioId, t.modificadoEn),
     index('notas_etiquetas_idx').using('gin', t.etiquetas),
   ],
 );
@@ -87,13 +178,17 @@ export const recordatorios = pgTable(
   (t) => [index('recordatorios_pendientes_idx').on(t.estado, t.cuando)],
 );
 
-/** Enlace con los eventos de Google Calendar, que es quien manda en las citas. */
+/** Eventos del calendario. Los de Google Calendar llevan su id y su etag de Google. */
 export const citas = pgTable(
   'citas',
   {
     ...camposSincronizados(),
-    /** Vacío hasta que la cita se crea en Google Calendar. */
-    googleEventoId: text('google_evento_id').unique(),
+    /** Vacío si el evento no está en Google Calendar. */
+    googleEventoId: text('google_evento_id'),
+    /** Versión del evento en Google: si no cambia, no hay nada que traer. */
+    googleEtag: text('google_etag'),
+    /** Hay un cambio hecho aquí que falta enviar a Google Calendar. */
+    googlePendiente: boolean('google_pendiente').notNull().default(false),
     titulo: text('titulo').notNull(),
     inicio: marcaDeTiempo('inicio').notNull(),
     fin: marcaDeTiempo('fin').notNull(),
@@ -103,7 +198,10 @@ export const citas = pgTable(
     categoria: text('categoria').$type<CategoriaCita>().notNull().default('personal'),
     todoElDia: boolean('todo_el_dia').notNull().default(false),
   },
-  (t) => [index('citas_inicio_idx').on(t.inicio)],
+  (t) => [
+    index('citas_inicio_idx').on(t.usuarioId, t.inicio),
+    uniqueIndex('citas_google_idx').on(t.usuarioId, t.googleEventoId),
+  ],
 );
 
 /** Lista de tareas pendientes (to-do). */
@@ -121,24 +219,28 @@ export const tareas = pgTable(
     completadaEn: marcaDeTiempo('completada_en'),
     capturaId: uuid('captura_id').references(() => capturas.id),
   },
-  (t) => [index('tareas_pendientes_idx').on(t.completada, t.fechaLimite)],
+  (t) => [index('tareas_pendientes_idx').on(t.usuarioId, t.completada, t.fechaLimite)],
 );
 
 /** Tareas diarias permanentes: hábitos que se repiten ciertos días de la semana. */
-export const habitos = pgTable('habitos', {
-  ...camposSincronizados(),
-  nombre: text('nombre').notNull(),
-  objetivo: text('objetivo'),
-  icono: text('icono').$type<IconoHabito>().notNull().default('heart'),
-  color: text('color').$type<Color>().notNull().default('verde'),
-  /** Días de la semana en que toca (1 = lunes … 7 = domingo). */
-  dias: integer('dias')
-    .array()
-    .notNull()
-    .default(sql`'{1,2,3,4,5,6,7}'::integer[]`),
-  archivado: boolean('archivado').notNull().default(false),
-  orden: integer('orden').notNull().default(0),
-});
+export const habitos = pgTable(
+  'habitos',
+  {
+    ...camposSincronizados(),
+    nombre: text('nombre').notNull(),
+    objetivo: text('objetivo'),
+    icono: text('icono').$type<IconoHabito>().notNull().default('heart'),
+    color: text('color').$type<Color>().notNull().default('verde'),
+    /** Días de la semana en que toca (1 = lunes … 7 = domingo). */
+    dias: integer('dias')
+      .array()
+      .notNull()
+      .default(sql`'{1,2,3,4,5,6,7}'::integer[]`),
+    archivado: boolean('archivado').notNull().default(false),
+    orden: integer('orden').notNull().default(0),
+  },
+  (t) => [index('habitos_usuario_idx').on(t.usuarioId)],
+);
 
 /** Cada día que se cumple un hábito. Desmarcarlo lo marca como borrado. */
 export const habitoRegistros = pgTable(
@@ -150,25 +252,33 @@ export const habitoRegistros = pgTable(
       .references(() => habitos.id),
     fecha: date('fecha', { mode: 'string' }).notNull(),
   },
-  (t) => [uniqueIndex('habito_registros_dia_idx').on(t.habitoId, t.fecha)],
+  (t) => [
+    uniqueIndex('habito_registros_dia_idx').on(t.habitoId, t.fecha),
+    index('habito_registros_usuario_idx').on(t.usuarioId, t.fecha),
+  ],
 );
 
 /** Temas de noticias que interesan al usuario, con su búsqueda en cada idioma. */
-export const intereses = pgTable('intereses', {
-  ...camposSincronizados(),
-  nombre: text('nombre').notNull(),
-  consultaEs: text('consulta_es'),
-  consultaEn: text('consulta_en'),
-  color: text('color').$type<Color>().notNull().default('azul'),
-  activo: boolean('activo').notNull().default(true),
-  orden: integer('orden').notNull().default(0),
-});
+export const intereses = pgTable(
+  'intereses',
+  {
+    ...camposSincronizados(),
+    nombre: text('nombre').notNull(),
+    consultaEs: text('consulta_es'),
+    consultaEn: text('consulta_en'),
+    color: text('color').$type<Color>().notNull().default('azul'),
+    activo: boolean('activo').notNull().default(true),
+    orden: integer('orden').notNull().default(0),
+  },
+  (t) => [index('intereses_usuario_idx').on(t.usuarioId)],
+);
 
 /** Puntos de experiencia ganados con cada acción (gamificación). Solo vive en el servidor. */
 export const puntos = pgTable(
   'puntos',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    usuarioId: duenio(),
     tipo: text('tipo').$type<TipoPuntos>().notNull(),
     puntos: integer('puntos').notNull(),
     descripcion: text('descripcion').notNull(),
@@ -176,35 +286,33 @@ export const puntos = pgTable(
     referenciaId: uuid('referencia_id'),
     creadoEn: marcaDeTiempo('creado_en').notNull().defaultNow(),
   },
-  (t) => [index('puntos_creado_idx').on(t.creadoEn), index('puntos_referencia_idx').on(t.referenciaId)],
+  (t) => [
+    index('puntos_creado_idx').on(t.usuarioId, t.creadoEn),
+    index('puntos_referencia_idx').on(t.referenciaId),
+  ],
 );
 
-/** Ajustes sencillos de clave y valor (nombre del usuario, datos de demostración cargados…). */
-export const ajustes = pgTable('ajustes', {
-  clave: text('clave').primaryKey(),
-  valor: jsonb('valor').notNull(),
-  modificadoEn: marcaDeTiempo('modificado_en').notNull().defaultNow(),
-});
-
-/** Cada equipo con sesión abierta (se usa a partir del hito 3). Solo vive en el servidor. */
-export const dispositivos = pgTable('dispositivos', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  nombre: text('nombre').notNull(),
-  /** Nunca se guarda el token, solo su huella (hash). */
-  tokenHash: text('token_hash').notNull().unique(),
-  creadoEn: marcaDeTiempo('creado_en').notNull().defaultNow(),
-  ultimoAcceso: marcaDeTiempo('ultimo_acceso'),
-  revocado: boolean('revocado').notNull().default(false),
-});
+/** Ajustes sencillos de clave y valor de cada usuario (nombre, datos de demostración cargados…). */
+export const ajustes = pgTable(
+  'ajustes',
+  {
+    usuarioId: duenio(),
+    clave: text('clave').notNull(),
+    valor: jsonb('valor').notNull(),
+    modificadoEn: marcaDeTiempo('modificado_en').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.usuarioId, t.clave] })],
+);
 
 /**
  * Registro de cambios que alimenta la sincronización. Solo vive en el servidor.
- * Cada app recuerda la última secuencia que ha visto y pide las posteriores.
+ * Cada app recuerda la última secuencia que ha visto y pide las posteriores (solo las suyas).
  */
 export const cambios = pgTable(
   'cambios',
   {
     secuencia: bigserial('secuencia', { mode: 'number' }).primaryKey(),
+    usuarioId: duenio(),
     tabla: text('tabla').$type<TablaSincronizada>().notNull(),
     registroId: uuid('registro_id').notNull(),
     version: integer('version').notNull(),
@@ -212,5 +320,8 @@ export const cambios = pgTable(
     dispositivoId: uuid('dispositivo_id'),
     creadoEn: marcaDeTiempo('creado_en').notNull().defaultNow(),
   },
-  (t) => [index('cambios_registro_idx').on(t.tabla, t.registroId)],
+  (t) => [
+    index('cambios_registro_idx').on(t.tabla, t.registroId),
+    index('cambios_usuario_idx').on(t.usuarioId, t.secuencia),
+  ],
 );

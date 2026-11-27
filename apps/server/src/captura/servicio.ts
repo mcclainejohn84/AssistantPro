@@ -27,7 +27,11 @@ export async function capturar(
   ahora = new Date(),
 ): Promise<ResultadoCaptura> {
   const captura = await db.transaction((tx) =>
-    tablaCapturas.crear(tx, { id: randomUUID(), textoOriginal: texto, origen: 'app' }, contexto),
+    tablaCapturas.crear(
+      tx,
+      { id: randomUUID(), textoOriginal: texto, origen: 'app', dispositivoId: contexto.dispositivoId },
+      contexto,
+    ),
   );
 
   try {
@@ -108,7 +112,8 @@ export async function capturar(
         tx,
         captura.id,
         undefined,
-        { estado: 'error', error: error instanceof Error ? error.message : String(error) },
+        // Solo el mensaje, recortado: nunca trazas internas.
+        { estado: 'error', error: (error instanceof Error ? error.message : 'Error desconocido').slice(0, 500) },
         contexto,
       ),
     );

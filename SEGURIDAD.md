@@ -1,0 +1,146 @@
+# Seguridad de AssistantPro
+
+AssistantPro guarda datos personales: tu agenda, tus tareas, tus notas y el acceso a tu Google Calendar. Este documento explica qué se protege, cómo y qué falta. Es la referencia para cada cambio: si algo de aquí deja de ser cierto, se corrige el código o se actualiza el documento en la misma versión.
+
+Última revisión: versión 0.3.0 (27 de noviembre de 2026).
+
+## Principios
+
+1. **Nadie ve los datos de otro.** Cada registro tiene dueño y cada consulta filtra por el usuario de la sesión, nunca por un dato que mande la app.
+2. **Solo entra quien está invitado.** Con Google, y solo si el administrador ha invitado ese correo.
+3. **Los secretos no se guardan en claro.** Ni tokens de sesión, ni tokens de Google, ni claves en el código.
+4. **Lo mínimo necesario.** Solo se pide a Google lo que hace falta (tu perfil y los eventos del calendario) y no se registra nada sensible.
+5. **Fallar cerrado.** Ante la duda, el servidor no arranca o la petición se rechaza.
+
+## Quién puede hacer qué
+
+| Quién | Qué puede hacer |
+| --- | --- |
+| Sin sesión | Ver `/salud`, la página de inicio y empezar a entrar. Nada más. |
+| Usuario | Todo sobre **sus** datos: tareas, eventos, hábitos, notas, temas, progreso y sus equipos (sesiones). |
+| Administrador | Lo mismo, más invitar, anular invitaciones y quitar o devolver el acceso a otros. No puede ver los datos de los demás. |
+
+El administrador es el correo de `ADMIN_EMAIL`. La primera vez que entra se queda con los datos que ya había en el equipo (los de la 0.2.x).
+
+## Entrar con Google
+
+Cómo funciona, paso a paso (OAuth 2.0 con PKCE y vuelta por 127.0.0.1, como recomienda el RFC 8252 para apps de escritorio):
+
+1. La app abre un puerto solo en `127.0.0.1`, crea un **secreto propio** que nunca sale del proceso principal y manda al servidor su huella (SHA-256).
+2. El servidor crea un `state`, un `nonce` y un verificador PKCE, y devuelve la dirección de Google. La app solo la abre si es `https://accounts.google.com`, y siempre en el **navegador del sistema**, nunca dentro de la app: tu contraseña de Google nunca pasa por AssistantPro.
+3. Google vuelve al servidor. El servidor comprueba el `state` (un solo uso, 10 minutos), canjea el código con PKCE y verifica el `id_token`: firma con las claves públicas de Google, algoritmo RS256 fijo, emisor, destinatario, caducidad y `nonce`. El correo tiene que estar verificado por Google.
+4. El servidor decide si puedes entrar (eres el administrador, ya entraste antes con esa cuenta de Google o tienes una invitación válida) y redirige el navegador a `127.0.0.1:<puerto>` con un **código de un solo uso** de 2 minutos. La redirección siempre va a este mismo equipo: no hay redirecciones abiertas.
+5. La app canjea ese código **junto con su secreto** por la sesión. Un solo intento: si falla, el código deja de valer. Aunque alguien interceptara el código o la dirección de Google, sin el secreto de la app no le sirve.
+
+Las cuentas se identifican por el `sub` de Google (que no cambia), no por el correo.
+
+## Sesiones
+
+- Cada equipo tiene su sesión: un token de 256 bits aleatorios (`ap_…`).
+- En el servidor **solo se guarda su huella** (SHA-256): quien lea la base de datos no puede usarla.
+- En la app, el token lo guarda el proceso principal, **cifrado con el almacén seguro del sistema** (Llavero en el Mac, DPAPI en Windows). La interfaz nunca lo ve: todas las llamadas pasan por el proceso principal. Si el sistema no ofrece cifrado, el token solo vive en memoria.
+- Caducan a los 90 días sin uso. Desde Ajustes ves tus equipos y puedes cerrar la sesión de cualquiera (por ejemplo, si lo pierdes). Al quitar el acceso a un usuario se cierran todas sus sesiones al momento.
+
+## Invitaciones
+
+- Solo el administrador invita, por correo (se normaliza: sin espacios y en minúsculas).
+- Una invitación vale 30 días y se gasta al usarla. Invitar de nuevo al mismo correo anula la anterior.
+- Para usarla hay que entrar con **esa** cuenta de Google y con el correo verificado. Después, la invitación ya no hace falta: la cuenta de Google queda ligada al usuario.
+
+## Aislamiento entre usuarios
+
+- Todas las tablas de datos tienen `usuario_id` obligatorio.
+- Las operaciones comunes (leer, crear, cambiar, borrar) pasan por `tablaSincronizada` (`apps/server/src/sincronizado.ts`), que siempre añade el filtro del usuario de la sesión. Al crear, el dueño lo pone el servidor y sustituye cualquier valor que llegue.
+- El contexto (`usuarioId`) sale siempre de la sesión verificada (`contextoDe(peticion)`), nunca del cuerpo, de la URL ni de cabeceras.
+- Un registro de otro usuario **no existe** para ti: responde 404, no 403, para no confirmar que existe.
+- La prueba `test/aislamiento.test.ts` recorre todas las rutas con dos usuarios y comprueba que ninguno ve ni toca nada del otro. **Cada ruta nueva tiene que añadirse a esa prueba.**
+- Siguiente barrera prevista (hito 4, con Neon): seguridad a nivel de fila de Postgres (RLS) como segunda defensa.
+
+## Google Calendar
+
+- Permisos que se piden: `openid`, `email`, `profile` y `calendar.events` (eventos de tus calendarios). Nada de Gmail, Drive ni contactos.
+- El token de refresco se guarda **cifrado con AES-256-GCM** (clave `CLAVE_CIFRADO`); el de acceso (una hora) solo vive en memoria.
+- Si Google retira el permiso, la app lo detecta y pide volver a entrar. Al desconectar, se revoca el token en Google.
+- Solo se envían a Google los eventos que creas o cambias **después** de conectar; los datos de ejemplo nunca se suben.
+- El texto que llega de Google (títulos, descripciones) se recorta y se muestra siempre como texto, nunca como HTML.
+
+## Servidor
+
+| Protección | Dónde |
+| --- | --- |
+| Sin Google configurado, solo escucha en este equipo (`127.0.0.1`) y no arranca en producción | `config.ts` |
+| Fuera de este equipo, `URL_PUBLICA` tiene que ser `https://` | `config.ts` |
+| En producción, `CLAVE_CIFRADO` es obligatoria | `config.ts` |
+| Cabecera `Host` comprobada contra una lista (protección frente a "DNS rebinding") | `app.ts` |
+| Límite de peticiones: 600/min por IP en general; 10/min para empezar a entrar, 20/min para canjear, 30/h para invitar | `app.ts`, rutas |
+| Cuerpo máximo de 256 KB; listas con tamaño máximo; como mucho 30 temas de noticias | `app.ts`, servicios |
+| Cabeceras: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, CSP restrictiva, `Cache-Control: no-store` | `app.ts` |
+| Sin CORS: una web de otro sitio no puede leer las respuestas | `app.ts` |
+| Modo local: `/auth/local` solo desde 127.0.0.1 y con la cabecera `X-AssistantPro`, que un navegador no puede enviar a otro sitio sin permiso CORS | `auth/rutas.ts` |
+| Errores: mensaje genérico al usuario; el detalle, solo en el registro del servidor | `app.ts` |
+| Registro sin cabeceras ni la parte `?…` de las URL (la vuelta de Google lleva el código); nunca se registran tokens | `main.ts`, `google/*` |
+| Llamadas a Google: direcciones fijas, sin seguir redirecciones, con tiempo máximo; de los errores solo se guarda el código | `google/proveedor.ts` |
+| Consultas SQL siempre parametrizadas (Drizzle); los `LIKE` escapan los comodines | servicios |
+| Validación de todo lo que entra con Zod, con lista de campos permitidos | `packages/shared` |
+
+## App de escritorio
+
+- `contextIsolation` y `sandbox` activados; sin `nodeIntegration`. La interfaz solo puede pedir lo que expone el `preload`.
+- La ventana solo carga la propia interfaz (comparando el origen exacto). Los enlaces externos se abren en el navegador; nunca dentro de la app ni en `<webview>`.
+- Se niegan todos los permisos del navegador (cámara, micrófono, ubicación, notificaciones…) salvo copiar al portapapeles.
+- La app compilada lleva una política de contenido (CSP) que solo permite su propio código.
+- El puente con el servidor valida método y ruta, y no sigue redirecciones.
+
+## Secretos
+
+| Secreto | Dónde vive | Si se filtra |
+| --- | --- | --- |
+| `GOOGLE_CLIENT_SECRET` | `apps/server/.env` (nunca en Git) | Crear otro en Google Cloud y cambiarlo en el `.env` |
+| `CLAVE_CIFRADO` | `.env` en la nube; en el Mac, `.datos-dev/clave-cifrado` (solo legible por ti) | Cambiarla obliga a todos a volver a entrar con Google |
+| Tokens de sesión | Huella en la base de datos; token cifrado en cada equipo | Cerrar la sesión desde Ajustes |
+| Tokens de Google | Cifrados en la base de datos | Desconectar Google Calendar o quitar el permiso en myaccount.google.com |
+| `DATABASE_URL` | `.env` | Cambiar la contraseña en Neon |
+
+Si un secreto llega a subirse a GitHub, **no basta con borrarlo**: hay que cambiarlo (rotarlo), porque queda en el historial.
+
+## Lo que falta (conocido)
+
+- **Google muestra el aviso "app no verificada"** porque el permiso del calendario es sensible y la app no ha pasado la verificación de Google. Para uso personal y unas pocas personas es normal (límite de 100 usuarios). Antes de abrirla al público hay que pedir la verificación (política de privacidad, dominio propio, vídeo de demostración).
+- **Fechas de día completo**: se interpretan con la zona horaria del servidor. En la nube habrá que guardarla por usuario.
+- **Sin RLS todavía**: el aislamiento depende del código (con pruebas que lo comprueban). Se añadirá RLS en Postgres con el paso a Neon.
+- **App sin firmar**: el Mac pedirá confirmación al abrirla. Firmar con Apple y Microsoft queda para cuando haya instaladores.
+- **Datos personales de otras personas**: antes de invitar a gente fuera de tu círculo, hace falta una política de privacidad y la opción de descargar y borrar la cuenta (RGPD).
+- **Copias de seguridad**: en local, la carpeta `.datos-dev`. En la nube, las de Neon.
+- **Detrás del proxy de la nube** (hito 4) habrá que configurar `trustProxy` para que los límites de peticiones vean la IP real y no la del proxy.
+- **Inicios de sesión a medias**: el servidor guarda como mucho 500; con muchas IPs a la vez se podría bloquear el inicio de sesión unos minutos. Se limitará por IP.
+
+## Revisiones
+
+### 0.3.0 — 27 de noviembre de 2026
+
+Revisión de todos los cambios con el plugin **securitymaxxing** (`/securitymaxxing:diff`), centrada en la autenticación, el aislamiento entre usuarios y la app de escritorio.
+
+- **Resultado:** ningún problema que bloquee. Ningún usuario puede ver ni tocar los datos de otro, y el inicio de sesión con Google está bien atado (state, nonce, PKCE, firma del `id_token`, código de un solo uso ligado al secreto de la app).
+- **Hallazgos, todos corregidos en esta versión:**
+
+| Gravedad | Qué pasaba | Corrección |
+| --- | --- | --- |
+| Media | El modo local, puesto detrás de un proxy inverso, daría una sesión de administrador a cualquiera (todo parecería venir de 127.0.0.1) | En modo local se rechaza cualquier petición reenviada por un proxy |
+| Baja | Las sesiones creadas en modo local seguían valiendo al pasar a entrar con Google | Al reclamar el administrador los datos, se cierran esas sesiones |
+| Baja | Con Google se podía escuchar fuera del equipo por HTTP sin cifrar | Fuera de este equipo, `URL_PUBLICA` tiene que ser `https://` |
+| Baja | Un usuario sin acceso seguía sincronizando su Google Calendar | Se le retira el permiso de Google al quitarle el acceso y no se sincroniza |
+
+- **Pendiente para la nube:** `trustProxy` y el límite por IP de los inicios de sesión a medias (ver "Lo que falta").
+
+## Lista de comprobación para cada cambio
+
+- [ ] ¿Cada consulta nueva filtra por el usuario de la sesión? ¿Está la ruta nueva en `test/aislamiento.test.ts`?
+- [ ] ¿Todo lo que entra se valida con Zod y con lista de campos permitidos?
+- [ ] ¿Las rutas delicadas tienen límite de peticiones?
+- [ ] ¿Ningún secreto, token o dato personal acaba en el código, en el registro o en un mensaje de error?
+- [ ] ¿Se respetan las protecciones de la app de escritorio (nada de `nodeIntegration`, `webview` ni páginas externas dentro)?
+- [ ] ¿Sigue siendo cierto este documento?
+
+## Si encuentras un problema de seguridad
+
+No lo publiques en un issue de GitHub: avisa directamente al administrador. Se corrige en una versión de corrección (0.x.y) con su entrada en el CHANGELOG.

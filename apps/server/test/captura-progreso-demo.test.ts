@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { nivelDeXp, PUNTOS, xpParaNivel, type Progreso, type ResultadoCaptura } from '@asistente/shared';
 import { cargarDemo } from '../src/demo/cargar';
+import { ID_PROPIETARIO } from '../src/db/schema';
 import { crearEntorno, type Entorno } from './entorno';
 
 describe('niveles', () => {
@@ -51,7 +52,7 @@ describe('datos de demostración y progreso', () => {
   let entorno: Entorno;
   beforeAll(async () => {
     entorno = await crearEntorno();
-    await cargarDemo(entorno.db);
+    await cargarDemo(entorno.db, { usuarioId: ID_PROPIETARIO, dispositivoId: null });
   });
   afterAll(async () => {
     await entorno.cerrar();

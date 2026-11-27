@@ -15,6 +15,13 @@
       "when": 1795728634620,
       "tag": "0001_prototipo_completo",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795779260382,
+      "tag": "0002_cuentas",
+      "breakpoints": true
     }
   ]
 }

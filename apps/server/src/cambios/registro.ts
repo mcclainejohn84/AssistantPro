@@ -1,7 +1,8 @@
-import { asc, gt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import type { Cambio, CambiosConsulta, Operacion, TablaSincronizada } from '@asistente/shared';
 import type { BaseDeDatos, Transaccion } from '../db/conexion';
 import { cambios } from '../db/schema';
+import type { Contexto } from '../sincronizado';
 
 /**
  * Número fijo para el candado que ordena las escrituras del registro de cambios.
@@ -15,13 +16,16 @@ interface NuevoCambio {
   registroId: string;
   version: number;
   operacion: Operacion;
-  dispositivoId: string | null;
 }
 
-/** Anota un cambio. Debe llamarse dentro de la misma transacción que el cambio. */
-export async function registrarCambio(tx: Transaccion, cambio: NuevoCambio): Promise<void> {
+/** Anota un cambio del usuario del contexto. Debe llamarse dentro de la misma transacción que el cambio. */
+export async function registrarCambio(tx: Transaccion, contexto: Contexto, cambio: NuevoCambio): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(${CANDADO_REGISTRO_CAMBIOS})`);
-  await tx.insert(cambios).values(cambio);
+  await tx.insert(cambios).values({
+    ...cambio,
+    usuarioId: contexto.usuarioId,
+    dispositivoId: contexto.dispositivoId,
+  });
 }
 
 export interface PaginaDeCambios {
@@ -32,15 +36,16 @@ export interface PaginaDeCambios {
   hayMas: boolean;
 }
 
-/** Devuelve los cambios posteriores a `desde`, en orden. */
+/** Devuelve los cambios del usuario posteriores a `desde`, en orden. */
 export async function listarCambios(
   db: BaseDeDatos,
+  contexto: Contexto,
   consulta: CambiosConsulta,
 ): Promise<PaginaDeCambios> {
   const filas = await db
     .select()
     .from(cambios)
-    .where(gt(cambios.secuencia, consulta.desde))
+    .where(and(eq(cambios.usuarioId, contexto.usuarioId), gt(cambios.secuencia, consulta.desde)))
     .orderBy(asc(cambios.secuencia))
     .limit(consulta.limite);
 

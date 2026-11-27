@@ -15,8 +15,9 @@ Claude programa; el usuario decide qué se construye y cómo, y prueba cada camb
 2. Añade la entrada de la versión en `CHANGELOG.md` (Añadido, Cambiado, Corregido, Eliminado).
 3. Actualiza `ESTADO.md`: versión actual y fecha, tabla de hitos, qué funciona, limitaciones y siguiente paso.
 4. Actualiza `README.md` si cambia cómo se instala, se arranca, se configura o se usa.
-5. Pasa `pnpm test` (incluye `pnpm version:comprobar`) y `pnpm typecheck`.
-6. Haz un commit con el mensaje en español y crea la etiqueta anotada `vX.Y.Z`.
+5. Repasa la lista de comprobación de `SEGURIDAD.md` y actualiza el documento si algo cambia.
+6. Pasa `pnpm test` (incluye `pnpm version:comprobar`) y `pnpm typecheck`.
+7. Haz un commit con el mensaje en español y crea la etiqueta anotada `vX.Y.Z`.
 
 ## Convenciones
 
@@ -30,3 +31,15 @@ Claude programa; el usuario decide qué se construye y cómo, y prueba cada camb
 - Los colores, tipografías y animaciones de la app viven en `apps/desktop/src/renderer/src/app.css` (`@theme`). Usa esas variables, no colores sueltos.
 - Si añades datos o funciones nuevas, actualiza los datos de ejemplo (`apps/server/src/demo/cargar.ts`) para que se vean en la demo.
 - Cada ruta nueva va también en la lista de `apps/server/src/inicio.ts` (una prueba lo comprueba).
+
+## Seguridad (ver SEGURIDAD.md)
+
+- Cada usuario solo ve sus datos. Toda consulta de datos de usuario filtra por `usuarioId`, que sale siempre de la sesión (`contextoDe(peticion)`), nunca de la petición. Usa `tablaSincronizada` o `deUsuario()`.
+- Cada ruta nueva va en `test/aislamiento.test.ts`, con un segundo usuario que intenta verla o tocarla.
+- Lo de otro usuario responde 404 (no 403).
+- Todo lo que entra se valida con Zod y con lista de campos permitidos; nunca se pasa un cuerpo entero a la base de datos.
+- Las rutas de entrar, invitar y las costosas llevan límite de peticiones (`limite(…)`).
+- Nunca se registran tokens, cabeceras, códigos de Google ni cuerpos completos. Los errores al usuario son genéricos.
+- Los secretos solo en `.env` (nunca en el código ni en Git). Si uno se filtra, se cambia, no basta con borrarlo.
+- En la app de escritorio, el token solo lo maneja el proceso principal; no se activa `nodeIntegration` ni se cargan páginas externas dentro de la app.
+- Revisión de seguridad con el plugin securitymaxxing (`/securitymaxxing:diff`, `:authn`, `:authz`) antes de cada versión menor.

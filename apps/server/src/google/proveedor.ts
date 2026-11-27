@@ -1,0 +1,260 @@
+import { timingSafeEqual } from 'node:crypto';
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
+
+/**
+ * Todo lo que el servidor habla con Google. Las direcciones son fijas (nada viene del usuario),
+ * cada llamada tiene un tiempo máximo y los tokens nunca se escriben en el registro.
+ */
+
+export const ALCANCE_CALENDARIO = 'https://www.googleapis.com/auth/calendar.events';
+export const ALCANCES = ['openid', 'email', 'profile', ALCANCE_CALENDARIO] as const;
+
+const URL_AUTORIZACION = 'https://accounts.google.com/o/oauth2/v2/auth';
+const URL_TOKEN = 'https://oauth2.googleapis.com/token';
+const URL_REVOCAR = 'https://oauth2.googleapis.com/revoke';
+const URL_CLAVES = 'https://www.googleapis.com/oauth2/v3/certs';
+const URL_CALENDARIO = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const EMISORES = ['https://accounts.google.com', 'accounts.google.com'];
+const ESPERA_MS = 10_000;
+
+export interface IdentidadGoogle {
+  sub: string;
+  email: string;
+  emailVerificado: boolean;
+  nombre: string | null;
+  foto: string | null;
+}
+
+export interface TokensGoogle {
+  accessToken: string;
+  /** Momento (ms) en que caduca el token de acceso. */
+  expiraEn: number;
+  /** Solo llega cuando el usuario da su consentimiento. */
+  refreshToken: string | null;
+  alcances: string[];
+  idToken: string;
+}
+
+export interface FechaGoogle {
+  date?: string;
+  dateTime?: string;
+  timeZone?: string;
+}
+
+export interface EventoGoogle {
+  id: string;
+  status?: 'confirmed' | 'tentative' | 'cancelled';
+  etag?: string;
+  summary?: string;
+  description?: string;
+  location?: string;
+  start?: FechaGoogle;
+  end?: FechaGoogle;
+  updated?: string;
+}
+
+export interface EventoGoogleEntrada {
+  summary: string;
+  description?: string | null;
+  location?: string | null;
+  start: FechaGoogle;
+  end: FechaGoogle;
+}
+
+export interface PaginaEventos {
+  items: EventoGoogle[];
+  nextPageToken?: string;
+  nextSyncToken?: string;
+}
+
+/** Error de una llamada a Google, con su código HTTP y, si lo hay, el de OAuth (p. ej. invalid_grant). */
+export class ErrorGoogle extends Error {
+  constructor(
+    message: string,
+    readonly estado: number,
+    readonly codigo?: string,
+  ) {
+    super(message);
+    this.name = 'ErrorGoogle';
+  }
+}
+
+export interface ProveedorGoogle {
+  urlAutorizacion(datos: { state: string; nonce: string; codeChallenge: string; redirectUri: string }): string;
+  canjearCodigo(datos: { code: string; codeVerifier: string; redirectUri: string }): Promise<TokensGoogle>;
+  verificarIdToken(idToken: string, nonce: string): Promise<IdentidadGoogle>;
+  refrescar(refreshToken: string): Promise<{ accessToken: string; expiraEn: number }>;
+  revocar(token: string): Promise<void>;
+  listarEventos(accessToken: string, consulta: { syncToken?: string; timeMin?: string; pageToken?: string }): Promise<PaginaEventos>;
+  crearEvento(accessToken: string, evento: EventoGoogleEntrada): Promise<EventoGoogle>;
+  actualizarEvento(accessToken: string, id: string, evento: EventoGoogleEntrada): Promise<EventoGoogle>;
+  borrarEvento(accessToken: string, id: string): Promise<void>;
+}
+
+interface OpcionesProveedor {
+  clientId: string;
+  clientSecret: string;
+  /** Para las pruebas: sustituir las llamadas de red y las claves públicas de Google. */
+  fetch?: typeof fetch;
+  claves?: JWTVerifyGetKey;
+}
+
+const iguales = (a: string, b: string) => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+export function crearProveedorGoogle({ clientId, clientSecret, fetch: hacerFetch = fetch, claves }: OpcionesProveedor): ProveedorGoogle {
+  // Las claves públicas de Google se descargan una vez y se guardan; jose las renueva cuando cambian.
+  const clavesGoogle = claves ?? createRemoteJWKSet(new URL(URL_CLAVES));
+
+  async function llamar(url: string, init: RequestInit): Promise<Response> {
+    let respuesta: Response;
+    try {
+      respuesta = await hacerFetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(ESPERA_MS) });
+    } catch {
+      throw new ErrorGoogle('No se pudo conectar con Google', 0);
+    }
+    if (!respuesta.ok) {
+      // Solo se guarda el código de error de Google; nunca el cuerpo completo (podría llevar datos).
+      let codigo: string | undefined;
+      try {
+        const cuerpo = (await respuesta.json()) as { error?: string | { status?: string } };
+        codigo = typeof cuerpo.error === 'string' ? cuerpo.error : cuerpo.error?.status;
+      } catch {
+        // Cuerpo vacío o no JSON.
+      }
+      throw new ErrorGoogle(`Google respondió ${respuesta.status}${codigo ? ` (${codigo})` : ''}`, respuesta.status, codigo);
+    }
+    return respuesta;
+  }
+
+  const formulario = (datos: Record<string, string>) => ({
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(datos).toString(),
+  });
+
+  const conToken = (accessToken: string, init: RequestInit = {}): RequestInit => ({
+    ...init,
+    headers: { ...(init.headers as Record<string, string>), authorization: `Bearer ${accessToken}` },
+  });
+
+  const conCuerpo = (evento: EventoGoogleEntrada): RequestInit => ({
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(evento),
+  });
+
+  return {
+    urlAutorizacion({ state, nonce, codeChallenge, redirectUri }) {
+      const parametros = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        scope: ALCANCES.join(' '),
+        // offline + consent: Google entrega el token de refresco para sincronizar el calendario.
+        access_type: 'offline',
+        prompt: 'consent select_account',
+        include_granted_scopes: 'true',
+        state,
+        nonce,
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256',
+      });
+      return `${URL_AUTORIZACION}?${parametros.toString()}`;
+    },
+
+    async canjearCodigo({ code, codeVerifier, redirectUri }) {
+      const respuesta = await llamar(
+        URL_TOKEN,
+        formulario({
+          code,
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: redirectUri,
+          grant_type: 'authorization_code',
+          code_verifier: codeVerifier,
+        }),
+      );
+      const datos = (await respuesta.json()) as {
+        access_token?: string;
+        expires_in?: number;
+        refresh_token?: string;
+        scope?: string;
+        id_token?: string;
+      };
+      if (!datos.access_token || !datos.id_token) throw new ErrorGoogle('Respuesta de Google incompleta', 502);
+      return {
+        accessToken: datos.access_token,
+        expiraEn: Date.now() + (datos.expires_in ?? 3600) * 1000,
+        refreshToken: datos.refresh_token ?? null,
+        alcances: (datos.scope ?? '').split(' ').filter(Boolean),
+        idToken: datos.id_token,
+      };
+    },
+
+    async verificarIdToken(idToken, nonce) {
+      // Firma comprobada con las claves públicas de Google, algoritmo fijo, emisor, destinatario y caducidad.
+      const { payload } = await jwtVerify(idToken, clavesGoogle, {
+        issuer: EMISORES,
+        audience: clientId,
+        algorithms: ['RS256'],
+        clockTolerance: 60,
+      });
+      if (typeof payload.nonce !== 'string' || !iguales(payload.nonce, nonce)) {
+        throw new ErrorGoogle('El token de Google no corresponde a este inicio de sesión', 400, 'nonce');
+      }
+      if (typeof payload.sub !== 'string' || typeof payload.email !== 'string') {
+        throw new ErrorGoogle('Al token de Google le faltan datos', 400);
+      }
+      return {
+        sub: payload.sub,
+        email: payload.email.trim().toLowerCase(),
+        emailVerificado: payload.email_verified === true,
+        nombre: typeof payload.name === 'string' ? payload.name.slice(0, 120) : null,
+        foto: typeof payload.picture === 'string' && payload.picture.startsWith('https://') ? payload.picture : null,
+      };
+    },
+
+    async refrescar(refreshToken) {
+      const respuesta = await llamar(
+        URL_TOKEN,
+        formulario({ client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken, grant_type: 'refresh_token' }),
+      );
+      const datos = (await respuesta.json()) as { access_token?: string; expires_in?: number };
+      if (!datos.access_token) throw new ErrorGoogle('Respuesta de Google incompleta', 502);
+      return { accessToken: datos.access_token, expiraEn: Date.now() + (datos.expires_in ?? 3600) * 1000 };
+    },
+
+    async revocar(token) {
+      await llamar(URL_REVOCAR, formulario({ token }));
+    },
+
+    async listarEventos(accessToken, { syncToken, timeMin, pageToken }) {
+      const parametros = new URLSearchParams({ singleEvents: 'true', maxResults: '250' });
+      if (syncToken) parametros.set('syncToken', syncToken);
+      else if (timeMin) parametros.set('timeMin', timeMin);
+      if (pageToken) parametros.set('pageToken', pageToken);
+      const respuesta = await llamar(`${URL_CALENDARIO}?${parametros.toString()}`, conToken(accessToken));
+      return (await respuesta.json()) as PaginaEventos;
+    },
+
+    async crearEvento(accessToken, evento) {
+      const respuesta = await llamar(URL_CALENDARIO, conToken(accessToken, { method: 'POST', ...conCuerpo(evento) }));
+      return (await respuesta.json()) as EventoGoogle;
+    },
+
+    async actualizarEvento(accessToken, id, evento) {
+      const respuesta = await llamar(
+        `${URL_CALENDARIO}/${encodeURIComponent(id)}`,
+        conToken(accessToken, { method: 'PATCH', ...conCuerpo(evento) }),
+      );
+      return (await respuesta.json()) as EventoGoogle;
+    },
+
+    async borrarEvento(accessToken, id) {
+      await llamar(`${URL_CALENDARIO}/${encodeURIComponent(id)}`, conToken(accessToken, { method: 'DELETE' }));
+    },
+  };
+}

@@ -1,10 +1,19 @@
 import { construirApp } from './app';
-import { cargarArchivoEnv, leerConfig } from './config';
+import { claveLocal, crearCifrador } from './cifrado';
+import { cargarArchivoEnv, leerConfig, type Config } from './config';
 import { abrirBaseDeDatos, type ConexionAbierta } from './db/conexion';
+import { ID_PROPIETARIO } from './db/schema';
 import { cargarDemoSiHaceFalta } from './demo/cargar';
+import { crearProveedorGoogle } from './google/proveedor';
 
 cargarArchivoEnv();
-const config = leerConfig();
+let config: Config;
+try {
+  config = leerConfig();
+} catch (error) {
+  console.error(`\nNo se puede arrancar el servidor: ${(error as Error).message}\n`);
+  process.exit(1);
+}
 
 let conexion: ConexionAbierta;
 try {
@@ -19,19 +28,38 @@ try {
   process.exit(1);
 }
 
-if (config.datosDemo && (await cargarDemoSiHaceFalta(conexion.db))) {
+// Los datos de ejemplo son del usuario propietario: el tuyo en modo local, o el del administrador
+// en cuanto entre con Google por primera vez.
+if (config.datosDemo && (await cargarDemoSiHaceFalta(conexion.db, { usuarioId: ID_PROPIETARIO, dispositivoId: null }))) {
   console.log('Primer arranque: datos de demostración cargados (se pueden restablecer desde Ajustes).');
 }
 
-const app = construirApp({
+const google = config.google
+  ? {
+      proveedor: crearProveedorGoogle(config.google),
+      cifrador: crearCifrador(config.claveCifrado ?? claveLocal(config.datosDir)),
+      adminEmail: config.adminEmail,
+      urlPublica: config.urlPublica,
+    }
+  : undefined;
+
+const { app } = construirApp({
   db: conexion.db,
-  apiToken: config.apiToken,
-  logger: config.produccion
-    ? { level: 'info' }
-    : {
-        level: 'info',
-        transport: { target: 'pino-pretty', options: { ignore: 'pid,hostname', singleLine: true } },
-      },
+  modo: config.modo,
+  google,
+  hostsPermitidos: config.hostsPermitidos,
+  sincronizacionPeriodica: true,
+  logger: {
+    level: 'info',
+    // Nunca se registran las cabeceras (llevan el token) ni la parte "?…" de la URL (en la vuelta
+    // de Google lleva el código de autorización).
+    serializers: {
+      req: (peticion: { method: string; url: string }) => ({ method: peticion.method, url: peticion.url.split('?')[0] }),
+    },
+    ...(!config.produccion && {
+      transport: { target: 'pino-pretty', options: { ignore: 'pid,hostname', singleLine: true } },
+    }),
+  },
 });
 
 async function cerrar(senal: string) {
@@ -58,3 +86,8 @@ try {
   process.exit(1);
 }
 app.log.info(`Base de datos: ${conexion.descripcion}`);
+app.log.info(
+  config.modo === 'google'
+    ? `Acceso con Google (solo con invitación). Administrador: ${config.adminEmail}`
+    : 'Modo local: sin Google configurado, un solo usuario y solo desde este equipo',
+);
