@@ -29,6 +29,8 @@ pnpm dev
 
 Sin configurar nada, AssistantPro funciona en **modo local**: un solo usuario, solo en este equipo, y la app entra sola. Para entrar con tu cuenta de Google, sincronizar Google Calendar e invitar a otras personas, sigue [Entrar con Google](#entrar-con-google).
 
+Cuando una versión nueva trae dependencias nuevas, `pnpm dev` las instala solo antes de arrancar.
+
 Para cerrar todo, pulsa `Ctrl+C` en la Terminal.
 
 | Comando | Qué arranca |
@@ -168,6 +170,7 @@ pnpm version:nueva 0.3.0   # cambia la versión de todos los paquetes
 
 | Qué ves | Qué hacer |
 | --- | --- |
+| `Cannot find package '…'` | Faltan dependencias: ejecuta `pnpm install` (desde la 0.3.1, `pnpm dev` lo hace solo) |
 | `zsh: command not found: pnpm` justo después de instalarlo | Ejecuta `source ~/.zshrc` o abre otra ventana de Terminal |
 | "El puerto 3050 ya está en uso" | El servidor ya está arrancado en otra ventana, o ese puerto lo usa otro programa. Ciérralo o pon `PUERTO=3051` en `apps/server/.env` |
 | La app dice que no se puede conectar con el servidor | Arranca con `pnpm dev`, o abre otra Terminal con `pnpm dev:servidor` |

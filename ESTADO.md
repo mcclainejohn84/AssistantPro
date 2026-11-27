@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión actual: 0.3.0 (27 de noviembre de 2026)
+Versión actual: 0.3.1 (27 de noviembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, noticias en español e inglés, notas y un sistema de puntos y niveles.
 

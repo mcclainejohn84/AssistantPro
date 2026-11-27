@@ -2,6 +2,11 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.1] - 2026-11-27
+
+### Corregido
+- `pnpm dev` fallaba con "Cannot find package '@fastify/rate-limit'" si no se había hecho `pnpm install` tras actualizar. Ahora `pnpm dev`, `pnpm dev:servidor` y `pnpm dev:app` instalan solos las dependencias nuevas cuando una versión las trae (y no tardan nada cuando no hay cambios).
+
 ## [0.3.0] - 2026-11-27
 
 Cuentas de usuario: entrar con Google, invitaciones y Google Calendar en los dos sentidos.
