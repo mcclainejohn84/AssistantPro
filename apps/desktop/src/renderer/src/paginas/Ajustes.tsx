@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bot, CalendarDays, Keyboard, MessageCircle, RotateCcw, Send, Server, User } from 'lucide-react';
+import { Bot, CalendarDays, Cloud, Keyboard, RotateCcw, Send, Server, User } from 'lucide-react';
 import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
 import { Boton, Campo, Modal, Tarjeta } from '@/componentes/ui';
@@ -9,8 +9,8 @@ import { irA } from '@/lib/navegacion';
 const INTEGRACIONES = [
   { nombre: 'Google Calendar', texto: 'Tus eventos, sincronizados en los dos sentidos.', icono: CalendarDays },
   { nombre: 'Claude (IA)', texto: 'Entiende cualquier frase y responde preguntas sobre tu agenda.', icono: Bot },
-  { nombre: 'WhatsApp', texto: 'Apunta por texto o por voz desde el chat, y recibe tu resumen diario.', icono: MessageCircle },
-  { nombre: 'Telegram', texto: 'La misma experiencia en Telegram.', icono: Send },
+  { nombre: 'Tu cuenta en la nube', texto: 'Inicia sesión y ten los mismos datos en el Mac, el PC y el móvil.', icono: Cloud },
+  { nombre: 'Telegram (opcional)', texto: 'Apunta por texto o por voz desde un chat de Telegram.', icono: Send },
 ];
 
 const ATAJOS = [

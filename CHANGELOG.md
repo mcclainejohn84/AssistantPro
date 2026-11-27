@@ -2,6 +2,13 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.2.2] - 2026-11-27
+
+### Cambiado
+- WhatsApp sale del plan. Apuntar, preguntar y recibir el resumen del día se hará desde la sección Asistente de la app (hito 3) y, fuera de casa, desde una app ligera para el móvil (hito 6).
+- En "Próximamente" y en Ajustes, WhatsApp deja su sitio a la cuenta en la nube; Telegram queda como opción.
+- El código tiene repositorio en GitHub: https://github.com/mcclainejohn84/AssistantPro
+
 ## [0.2.1] - 2026-11-27
 
 ### Corregido

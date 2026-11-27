@@ -7,6 +7,7 @@ Asistente personal para organizar tu vida desde cualquier dispositivo: tareas, c
 - **Versión actual, qué funciona y qué falta:** [ESTADO.md](ESTADO.md)
 - **Historial de cambios:** [CHANGELOG.md](CHANGELOG.md)
 - **Normas de trabajo en cada cambio:** [CLAUDE.md](CLAUDE.md)
+- **Código:** <https://github.com/mcclainejohn84/AssistantPro>
 
 El proyecto tiene una sola versión para todos sus paquetes y sigue SemVer: cada hito completado sube la versión menor (0.2.0, 0.3.0…), cada corrección sube el último número (0.2.1), y la 1.0.0 llegará cuando el prototipo se use a diario. Cada versión tiene su etiqueta en Git (`v0.2.0`), y el servidor la dice en `GET /salud`.
 

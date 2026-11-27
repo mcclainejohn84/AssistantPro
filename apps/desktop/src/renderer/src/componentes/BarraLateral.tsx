@@ -2,10 +2,10 @@ import {
   Bot,
   CalendarDays,
   ChartCandlestick,
+  Cloud,
   Flame,
   House,
   ListChecks,
-  MessageCircle,
   Newspaper,
   NotebookPen,
   Settings,
@@ -40,7 +40,7 @@ const PRINCIPALES: Elemento[] = [
 const PROXIMAMENTE: { nombre: string; icono: LucideIcon; descripcion: string }[] = [
   { nombre: 'Mercados', icono: ChartCandlestick, descripcion: 'Tu cartera, cotizaciones y eventos que mueven el mercado' },
   { nombre: 'Asistente IA', icono: Bot, descripcion: 'Pregunta lo que quieras con Claude: "¿qué tengo esta semana?"' },
-  { nombre: 'WhatsApp', icono: MessageCircle, descripcion: 'Apunta por texto o por voz desde WhatsApp' },
+  { nombre: 'Tu cuenta', icono: Cloud, descripcion: 'Inicia sesión y ten los mismos datos en el Mac y en el PC' },
   { nombre: 'App móvil', icono: Smartphone, descripcion: 'Los mismos datos en tu teléfono' },
 ];
 
