@@ -2,6 +2,11 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.2.1] - 2026-11-27
+
+### Corregido
+- `pnpm dev` fallaba en el Mac con "Electron uninstall": desde Electron 45, `pnpm install` ya no descarga el programa de Electron. Ahora se descarga solo, la primera vez, al terminar `pnpm install` o al arrancar con `pnpm dev` o `pnpm start`. Si no hay conexión, lo dice en español.
+
 ## [0.2.0] - 2026-11-26
 
 Prototipo completo para enseñar: la app de escritorio **AssistantPro**.

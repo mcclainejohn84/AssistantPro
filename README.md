@@ -23,7 +23,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` arranca a la vez el servidor y la app de escritorio, y la ventana de AssistantPro se abre sola en unos segundos. La primera vez, `pnpm install` descarga Electron (unos 100 MB) y el servidor carga datos de ejemplo: seis semanas de hábitos, tareas, eventos y notas para que todo se vea vivo. Se pueden borrar y volver a cargar desde **Ajustes → Restablecer datos de demostración**.
+`pnpm dev` arranca a la vez el servidor y la app de escritorio, y la ventana de AssistantPro se abre sola en unos segundos. La primera vez se descarga Electron solo (unos 100 MB) y el servidor carga datos de ejemplo: seis semanas de hábitos, tareas, eventos y notas para que todo se vea vivo. Se pueden borrar y volver a cargar desde **Ajustes → Restablecer datos de demostración**.
 
 Para cerrar todo, pulsa `Ctrl+C` en la Terminal.
 
@@ -103,7 +103,7 @@ pnpm version:nueva 0.3.0   # cambia la versión de todos los paquetes
 | `zsh: command not found: pnpm` justo después de instalarlo | Ejecuta `source ~/.zshrc` o abre otra ventana de Terminal |
 | "El puerto 3050 ya está en uso" | El servidor ya está arrancado en otra ventana, o ese puerto lo usa otro programa. Ciérralo o pon `PUERTO=3051` en `apps/server/.env` |
 | La app dice que no se puede conectar con el servidor | Arranca con `pnpm dev`, o abre otra Terminal con `pnpm dev:servidor` |
-| `Electron failed to install correctly` | Ejecuta `pnpm install` otra vez; si sigue, borra `node_modules` y repítelo |
+| `Electron uninstall` o "No se ha podido descargar Electron" | Falta el programa de Electron. Comprueba la conexión a internet y vuelve a ejecutar `pnpm dev`: se descarga solo |
 | Las noticias dicen "titulares de ejemplo" | No hay conexión con Google Noticias. Comprueba internet y pulsa el botón de recargar |
 | `ruta_no_encontrada` | Esa dirección no existe. Abre `/` para ver las rutas disponibles |
 | `no_autorizado` | Falta el token. Añade la cabecera `Authorization: Bearer <token>` (en desarrollo, si no configuras uno, es `desarrollo`) |

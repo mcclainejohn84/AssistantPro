@@ -1,10 +1,12 @@
 # Estado del proyecto
 
-Versión actual: 0.2.0 (26 de noviembre de 2026)
+Versión actual: 0.2.1 (27 de noviembre de 2026)
 
 **AssistantPro** ya es un prototipo completo para enseñar: una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, noticias en español e inglés, notas y un sistema de puntos y niveles. La primera vez que arranca carga datos de ejemplo (seis semanas de historial) para que todo se vea vivo desde el primer minuto. Se arranca con `pnpm dev`.
 
 Es un prototipo: todo funciona y se guarda, pero de momento en local, en un solo ordenador.
+
+La 0.2.1 corrige el arranque en el Mac: Electron ya se descarga solo la primera vez.
 
 ## Hitos
 
