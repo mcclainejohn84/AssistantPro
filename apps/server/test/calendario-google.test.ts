@@ -113,10 +113,19 @@ describe('Google Calendar en los dos sentidos', () => {
     await expect(sincronizar()).rejects.toThrow();
     const conError = (await peticion({ method: 'GET', url: '/calendario/google' })).json();
     expect(conError.ultimoError).toMatch(/API de Google Calendar no está habilitada/);
+    // Dice en qué proyecto (el del ID de cliente) y lleva directo a su página.
+    expect(conError.ultimoError).toContain('123456789');
     expect(conError.ultimoError).not.toMatch(/PERMISSION_DENIED/);
     expect(conError.necesitaReconectar).toBe(false);
+    expect(conError.ayuda).toEqual({
+      texto: expect.any(String),
+      url: 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=123456789',
+    });
+    expect(Date.now() - new Date(conError.ultimoIntento).getTime()).toBeLessThan(60_000);
     await sincronizar();
-    expect((await peticion({ method: 'GET', url: '/calendario/google' })).json().ultimoError).toBeNull();
+    const arreglado = (await peticion({ method: 'GET', url: '/calendario/google' })).json();
+    expect(arreglado).toMatchObject({ ultimoError: null, ayuda: null });
+    expect(arreglado.ultimoIntento).toBe(arreglado.ultimaSincronizacion);
   });
 
   it('si Google dice que falta el permiso del calendario, pide volver a conectarlo', async () => {

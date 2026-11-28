@@ -28,12 +28,21 @@ const LARGO_TEXTO = 5000;
 /** Motivos de Google que piden volver a dar el permiso del calendario. */
 const MOTIVOS_SIN_PERMISO = new Set(['ACCESS_TOKEN_SCOPE_INSUFFICIENT', 'insufficientPermissions']);
 
+const MOTIVOS_API_DESHABILITADA = new Set(['SERVICE_DISABLED', 'accessNotConfigured']);
+
+/** Página de la API de Google Calendar en el proyecto del ID de cliente (donde hay que habilitarla). */
+export function urlApiCalendario(proyecto: string | null): string {
+  const base = 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com';
+  return proyecto && /^\d{1,20}$/.test(proyecto) ? `${base}?project=${proyecto}` : base;
+}
+
 /** Lo que se le dice al usuario cuando falla la sincronización: qué pasa y qué hacer. */
-export function mensajeDeErrorGoogle(error: unknown): string {
+export function mensajeDeErrorGoogle(error: unknown, proyecto: string | null = null): string {
   if (!(error instanceof ErrorGoogle)) return 'Error al sincronizar con Google Calendar. Se reintentará en unos minutos.';
   const motivo = error.motivo ?? '';
-  if (motivo === 'SERVICE_DISABLED' || motivo === 'accessNotConfigured') {
-    return 'La API de Google Calendar no está habilitada en tu proyecto de Google Cloud. Habilítala en APIs y servicios → Biblioteca → Google Calendar API, espera un minuto y vuelve a sincronizar.';
+  if (MOTIVOS_API_DESHABILITADA.has(motivo)) {
+    const enProyecto = proyecto ? ` (número ${proyecto}, el de tu ID de cliente)` : '';
+    return `La API de Google Calendar no está habilitada en tu proyecto de Google Cloud${enProyecto}. Habilítala en ese proyecto, espera un par de minutos y vuelve a sincronizar.`;
   }
   if (MOTIVOS_SIN_PERMISO.has(motivo)) {
     return 'Google no ha dado permiso para tu calendario. Vuelve a conectar Google Calendar y marca el acceso al calendario.';
@@ -80,6 +89,7 @@ export function crearAlmacenGoogle({ db, proveedor, cifrador }: { db: BaseDeDato
         alcances: tokens.alcances.join(' '),
         necesitaReconectar: false,
         ultimoError: null,
+        ultimoErrorMotivo: null,
         ...(tokens.refreshToken && { refreshTokenCifrado: cifrador.cifrar(tokens.refreshToken) }),
       };
       await db
@@ -102,7 +112,12 @@ export function crearAlmacenGoogle({ db, proveedor, cifrador }: { db: BaseDeDato
           // El usuario retiró el permiso o el token caducó: hay que volver a entrar con Google.
           await db
             .update(cuentasGoogle)
-            .set({ necesitaReconectar: true, ultimoError: 'Google ha retirado el permiso. Vuelve a entrar con Google.' })
+            .set({
+              necesitaReconectar: true,
+              ultimoError: 'Google ha retirado el permiso. Vuelve a entrar con Google.',
+              ultimoErrorMotivo: 'invalid_grant',
+              ultimoIntento: new Date(),
+            })
             .where(eq(cuentasGoogle.usuarioId, usuarioId));
           throw new SinConexionGoogle();
         }
@@ -113,11 +128,16 @@ export function crearAlmacenGoogle({ db, proveedor, cifrador }: { db: BaseDeDato
     async estado(usuarioId: string): Promise<EstadoCalendarioGoogle> {
       const [cuenta] = await db.select().from(cuentasGoogle).where(eq(cuentasGoogle.usuarioId, usuarioId));
       const conPermiso = !!cuenta?.refreshTokenCifrado && cuenta.alcances.split(' ').includes(ALCANCE_CALENDARIO);
+      const apiDeshabilitada = !!cuenta?.ultimoError && MOTIVOS_API_DESHABILITADA.has(cuenta.ultimoErrorMotivo ?? '');
       return {
         conectado: conPermiso && !cuenta!.necesitaReconectar,
         necesitaReconectar: !!cuenta && (cuenta.necesitaReconectar || !conPermiso),
         ultimaSincronizacion: cuenta?.ultimaSincronizacion?.toISOString() ?? null,
+        ultimoIntento: cuenta?.ultimoIntento?.toISOString() ?? null,
         ultimoError: cuenta?.ultimoError ?? null,
+        ayuda: apiDeshabilitada
+          ? { texto: 'Abrir la API de Calendar en Google Cloud', url: urlApiCalendario(proveedor.proyecto) }
+          : null,
       };
     },
 
@@ -370,13 +390,14 @@ export function crearSincronizador({
       const token = await almacen.tokenDeAcceso(usuarioId);
       await enviarPendientes(usuarioId, token);
       await traerCambios(usuarioId, token);
+      const ahora = new Date();
       await db
         .update(cuentasGoogle)
-        .set({ ultimaSincronizacion: new Date(), ultimoError: null })
+        .set({ ultimaSincronizacion: ahora, ultimoIntento: ahora, ultimoError: null, ultimoErrorMotivo: null })
         .where(eq(cuentasGoogle.usuarioId, usuarioId));
     } catch (error) {
       if (error instanceof SinConexionGoogle) return;
-      const mensaje = mensajeDeErrorGoogle(error);
+      const mensaje = mensajeDeErrorGoogle(error, proveedor.proyecto);
       const sinPermiso = error instanceof ErrorGoogle && MOTIVOS_SIN_PERMISO.has(error.motivo ?? '');
       log?.warn(
         { usuarioId, estado: error instanceof ErrorGoogle ? error.estado : null, motivo: error instanceof ErrorGoogle ? error.motivo : null },
@@ -384,7 +405,12 @@ export function crearSincronizador({
       );
       await db
         .update(cuentasGoogle)
-        .set({ ultimoError: mensaje, ...(sinPermiso && { necesitaReconectar: true }) })
+        .set({
+          ultimoError: mensaje,
+          ultimoErrorMotivo: error instanceof ErrorGoogle ? (error.motivo ?? error.codigo ?? null) : null,
+          ultimoIntento: new Date(),
+          ...(sinPermiso && { necesitaReconectar: true }),
+        })
         .where(eq(cuentasGoogle.usuarioId, usuarioId));
       throw error;
     }

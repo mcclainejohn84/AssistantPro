@@ -44,6 +44,7 @@ export function crearGoogleFalso() {
   const sinVersion = ({ version: _v, ...evento }: EventoGoogle & { version: number }): EventoGoogle => evento;
 
   const proveedor: ProveedorGoogle = {
+    proyecto: '123456789',
     urlAutorizacion({ state, nonce, codeChallenge, redirectUri }) {
       peticiones.set(state, { nonce, desafio: codeChallenge });
       return `https://accounts.google.test/auth?${new URLSearchParams({ state, redirect_uri: redirectUri }).toString()}`;

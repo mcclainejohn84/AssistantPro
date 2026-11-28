@@ -84,6 +84,8 @@ export class ErrorGoogle extends Error {
 }
 
 export interface ProveedorGoogle {
+  /** Número del proyecto de Google Cloud del ID de cliente (el prefijo "123456789-…"). */
+  readonly proyecto: string | null;
   urlAutorizacion(datos: { state: string; nonce: string; codeChallenge: string; redirectUri: string }): string;
   canjearCodigo(datos: { code: string; codeVerifier: string; redirectUri: string }): Promise<TokensGoogle>;
   verificarIdToken(idToken: string, nonce: string): Promise<IdentidadGoogle>;
@@ -112,6 +114,7 @@ const iguales = (a: string, b: string) => {
 export function crearProveedorGoogle({ clientId, clientSecret, fetch: hacerFetch = fetch, claves }: OpcionesProveedor): ProveedorGoogle {
   // Las claves públicas de Google se descargan una vez y se guardan; jose las renueva cuando cambian.
   const clavesGoogle = claves ?? createRemoteJWKSet(new URL(URL_CLAVES));
+  const proyecto = /^(\d{1,20})-/.exec(clientId)?.[1] ?? null;
 
   async function llamar(url: string, init: RequestInit): Promise<Response> {
     let respuesta: Response;
@@ -167,6 +170,7 @@ export function crearProveedorGoogle({ clientId, clientSecret, fetch: hacerFetch
   });
 
   return {
+    proyecto,
     urlAutorizacion({ state, nonce, codeChallenge, redirectUri }) {
       const parametros = new URLSearchParams({
         client_id: clientId,

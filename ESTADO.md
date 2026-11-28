@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión actual: 0.3.4 (28 de noviembre de 2026)
+Versión actual: 0.3.5 (28 de noviembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, noticias en español e inglés, notas y un sistema de puntos y niveles.
 
@@ -63,7 +63,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 - API para cuentas, invitaciones, Google Calendar, notas, tareas, eventos, hábitos, temas, noticias, progreso, captura y ajustes (ver README).
 - Cada registro tiene dueño, versión y borrado lógico, y cada cambio se anota en el registro de cambios del usuario: la base de la sincronización entre equipos.
 - Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`. Las bases de datos de la 0.1.x y 0.2.x se actualizan solas.
-- 155 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
+- 156 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
 
 ## Limitaciones conocidas
 
@@ -85,7 +85,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 ## Siguiente paso
 
 1. Probar la 0.3.4:
-   - Habilitar la API de Google Calendar en Google Cloud, si no lo está.
+   - Habilitar la API de Google Calendar en el proyecto de tu ID de cliente (Ajustes → Tu cuenta tiene un botón que lleva a esa página si falta).
    - Entrar con Google: la cuenta empieza vacía; añadir tareas y eventos y ver que llegan a Google Calendar.
    - Entrar en modo local y ver la demo de siempre.
    - Invitar a alguien.

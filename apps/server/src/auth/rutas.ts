@@ -32,7 +32,9 @@ const SIN_CALENDARIO: EstadoCalendarioGoogle = {
   conectado: false,
   necesitaReconectar: false,
   ultimaSincronizacion: null,
+  ultimoIntento: null,
   ultimoError: null,
+  ayuda: null,
 };
 
 const IPS_LOCALES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);

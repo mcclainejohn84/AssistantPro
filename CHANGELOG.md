@@ -2,6 +2,20 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.5] - 2026-11-28
+
+### Añadido
+- Cuando Google Calendar no sincroniza, Ajustes → Tu cuenta enseña:
+  - qué pasa;
+  - **cuándo fue el último intento** (así sabes si el error es de ahora o de antes);
+  - si la API de Calendar no está habilitada, el número del proyecto de Google Cloud donde hay que habilitarla y un botón que abre esa página.
+- En el Calendario, el indicador de Google Calendar avisa cuando no sincroniza.
+- Migración `0004`: guarda la hora del último intento y el código del motivo del último error.
+- 1 prueba nueva (156 en total).
+
+### Corregido
+- Con un error de sincronización, Ajustes decía «Sincronizado» con el punto verde. Ahora dice que no sincroniza y desde cuándo.
+
 ## [0.3.4] - 2026-11-28
 
 ### Añadido

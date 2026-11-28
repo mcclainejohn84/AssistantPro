@@ -44,7 +44,11 @@ export interface EstadoCalendarioGoogle {
   /** La conexión existe pero Google la rechaza: hay que volver a entrar con Google. */
   necesitaReconectar: boolean;
   ultimaSincronizacion: string | null;
+  /** Último intento de sincronizar (bien o mal): dice si el error es de ahora o de antes. */
+  ultimoIntento: string | null;
   ultimoError: string | null;
+  /** Si el error tiene arreglo fuera de la app: qué hacer y dónde (p. ej. habilitar la API en Google Cloud). */
+  ayuda: { texto: string; url: string } | null;
 }
 
 export interface Yo {

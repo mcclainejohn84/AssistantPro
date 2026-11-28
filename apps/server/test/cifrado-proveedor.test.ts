@@ -143,6 +143,12 @@ describe('cliente de Google', () => {
     expect(error).toMatchObject({ estado: 403, codigo: 'PERMISSION_DENIED', motivo: 'SERVICE_DISABLED' });
     expect(error.message).not.toContain('dato sensible');
     expect(mensajeDeErrorGoogle(error)).toMatch(/API de Google Calendar no está habilitada/);
+    expect(mensajeDeErrorGoogle(error, '419950751828')).toContain('número 419950751828');
+  });
+
+  it('sabe el número de proyecto de Google Cloud por el ID de cliente', () => {
+    expect(crearProveedorGoogle({ clientId: '419950751828-abc123.apps.googleusercontent.com', clientSecret: 's' }).proyecto).toBe('419950751828');
+    expect(crearProveedorGoogle({ clientId: CLIENTE, clientSecret: 's' }).proyecto).toBeNull();
   });
 
   it('un motivo con forma rara no se guarda', async () => {

@@ -83,6 +83,10 @@ export const cuentasGoogle = pgTable('cuentas_google', {
   calendarioSyncToken: text('calendario_sync_token'),
   ultimaSincronizacion: marcaDeTiempo('ultima_sincronizacion'),
   ultimoError: text('ultimo_error'),
+  /** Código del motivo del último error de Google (p. ej. SERVICE_DISABLED), para saber cómo arreglarlo. */
+  ultimoErrorMotivo: text('ultimo_error_motivo'),
+  /** Último intento de sincronizar, haya ido bien o mal. */
+  ultimoIntento: marcaDeTiempo('ultimo_intento'),
   /** Google rechazó el token: hay que volver a entrar con Google. */
   necesitaReconectar: boolean('necesita_reconectar').notNull().default(false),
 });

@@ -35,7 +35,7 @@ export function EstadoGoogle() {
   return (
     <button
       onClick={() => sincronizar.mutate()}
-      title="Sincronizar ahora con Google Calendar"
+      title={estado.ultimoError ? `${estado.ultimoError} (más en Ajustes)` : 'Sincronizar ahora con Google Calendar'}
       className="flex h-10 items-center gap-2.5 rounded-xl border border-borde bg-panel px-3 text-[13px] text-tinta-2 transition hover:text-tinta"
     >
       <span className="relative flex size-2">
@@ -48,7 +48,9 @@ export function EstadoGoogle() {
           {' · '}
           {sincronizar.isPending
             ? 'sincronizando…'
-            : estado.ultimaSincronizacion
+            : estado.ultimoError
+              ? 'no sincroniza: mira Ajustes'
+              : estado.ultimaSincronizacion
               ? haceTiempo(estado.ultimaSincronizacion)
               : 'pendiente'}
         </span>

@@ -3,6 +3,7 @@ import {
   Bot,
   CalendarDays,
   Copy,
+  ExternalLink,
   Globe,
   Keyboard,
   Laptop,
@@ -25,6 +26,7 @@ import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
 import { Avatar } from '@/componentes/Marca';
 import { Boton, Campo, Modal, Tarjeta, unir } from '@/componentes/ui';
+import { abrirEnlace } from '@/lib/api';
 import { useAjustes, useGuardarAjustes, useRestablecerDemo, useSalud } from '@/lib/consultas';
 import {
   useAnularInvitacion,
@@ -161,7 +163,7 @@ function TuCuenta({ cuentaGoogle, googleDisponible }: { cuentaGoogle: boolean; g
               <span
                 className={unir(
                   'size-1.5 rounded-full',
-                  !modoGoogle ? 'bg-tinta-3' : calendario?.conectado ? 'bg-verde' : 'bg-acento',
+                  !modoGoogle ? 'bg-tinta-3' : calendario?.ultimoError ? 'bg-peligro' : calendario?.conectado ? 'bg-verde' : 'bg-acento',
                 )}
               />
               {!modoGoogle
@@ -169,9 +171,13 @@ function TuCuenta({ cuentaGoogle, googleDisponible }: { cuentaGoogle: boolean; g
                   ? 'No está en la demo: cierra sesión y entra con Google'
                   : 'Disponible al configurar el acceso con Google (ver README)'
                 : calendario?.conectado
-                  ? calendario.ultimaSincronizacion
-                    ? `Sincronizado ${haceTiempo(calendario.ultimaSincronizacion)}`
-                    : 'Conectado, sincronizando…'
+                  ? calendario.ultimoError
+                    ? calendario.ultimaSincronizacion
+                      ? `No sincroniza · la última vez fue ${haceTiempo(calendario.ultimaSincronizacion)}`
+                      : 'Aún no ha podido sincronizar'
+                    : calendario.ultimaSincronizacion
+                      ? `Sincronizado ${haceTiempo(calendario.ultimaSincronizacion)}`
+                      : 'Conectado, sincronizando…'
                   : 'Sin permiso para tu calendario'}
             </p>
           </div>
@@ -191,7 +197,21 @@ function TuCuenta({ cuentaGoogle, googleDisponible }: { cuentaGoogle: boolean; g
             </Boton>
           )}
         </div>
-        {modoGoogle && calendario?.ultimoError && <p className="mt-3 text-[12.5px] text-peligro">{calendario.ultimoError}</p>}
+        {modoGoogle && calendario?.ultimoError && (
+          <div className="mt-3 rounded-xl border border-peligro/25 bg-peligro/8 px-3.5 py-3">
+            <p className="text-[12.5px] leading-snug text-tinta">{calendario.ultimoError}</p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
+              {calendario.ayuda && (
+                <Boton tamano="pequeno" variante="primario" onClick={() => abrirEnlace(calendario.ayuda!.url)}>
+                  <ExternalLink className="size-3.5" /> {calendario.ayuda.texto}
+                </Boton>
+              )}
+              {calendario.ultimoIntento && (
+                <span className="text-[11.5px] text-tinta-3">Último intento {haceTiempo(calendario.ultimoIntento)}</span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {window.asistente && (

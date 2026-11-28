@@ -185,7 +185,7 @@ pnpm version:nueva 0.3.0   # cambia la versión de todos los paquetes
 | `ruta_no_encontrada` | Esa dirección no existe. Abre `/` para ver las rutas disponibles |
 | `no_autorizado` | Falta la sesión o ha caducado. En la app, vuelve a entrar; en la Terminal, pide un token (ver "La API") |
 | "Esta cuenta de Google no tiene invitación" | Entra con el correo de `ADMIN_EMAIL` o pide una invitación para ese correo exacto |
-| Google Calendar dice "La API de Google Calendar no está habilitada" (antes, `403 (PERMISSION_DENIED)`) | En Google Cloud, **APIs y servicios → Biblioteca → Google Calendar API → Habilitar**. Espera un minuto y pulsa **Sincronizar** |
+| Google Calendar dice "La API de Google Calendar no está habilitada" (antes, `403 (PERMISSION_DENIED)`) | Pulsa **Abrir la API de Calendar en Google Cloud** en Ajustes → Tu cuenta: abre la página en el proyecto de tu ID de cliente. Pulsa **Habilitar**, espera un par de minutos y pulsa **Sincronizar**. Si ya estaba habilitada, mira que el proyecto seleccionado arriba sea ese (su número sale en el mensaje) y no otro, como "My First Project" |
 | No veo mis datos de antes en la cuenta de Google | Están en la demo: cierra sesión y pulsa **Entrar en modo local**. La cuenta de Google empieza vacía a propósito |
 | Google dice `redirect_uri_mismatch` | La URI de redireccionamiento del cliente de Google tiene que ser exactamente `http://127.0.0.1:3050/auth/google/callback` (con el puerto que uses) |
 | "Google no ha verificado esta aplicación" | Es normal en una app personal: **Configuración avanzada → Ir a AssistantPro** |

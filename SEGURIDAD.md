@@ -71,6 +71,7 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - El token de refresco se guarda **cifrado con AES-256-GCM** (clave `CLAVE_CIFRADO`); el de acceso (una hora) solo vive en memoria.
 - Si Google retira el permiso, la app lo detecta y pide volver a entrar. Al desconectar, se revoca el token en Google.
 - Si Google rechaza una llamada, se guarda solo el código del motivo (por ejemplo `SERVICE_DISABLED`, si la API de Calendar no está habilitada) y se enseña un mensaje en español con qué hacer. Nunca se guarda el mensaje ni el cuerpo de la respuesta de Google.
+- El enlace para habilitar la API lo construye el servidor con el número de proyecto de tu propio `GOOGLE_CLIENT_ID` (solo cifras), no con nada que venga de Google. La app solo abre enlaces `https` en el navegador del sistema.
 - Solo se envían a Google los eventos que creas o cambias **después** de conectar; los datos de ejemplo nunca se suben.
 - El texto que llega de Google (títulos, descripciones) se recorta y se muestra siempre como texto, nunca como HTML.
 
