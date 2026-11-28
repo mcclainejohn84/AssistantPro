@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión actual: 0.3.1 (27 de noviembre de 2026)
+Versión actual: 0.3.2 (28 de noviembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, noticias en español e inglés, notas y un sistema de puntos y niveles.
 
@@ -82,10 +82,11 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
    - [ ] Cuenta en Oracle Cloud (pide tarjeta para verificar; no cobra si nos quedamos en lo gratuito).
    - [ ] Cuenta en Neon.
    - [ ] Un dominio (opcional; se puede empezar con uno gratuito).
-   - [ ] Instalar la app de Claude en el repositorio de GitHub para poder subir el código.
+   - [x] Instalar la app de Claude en el repositorio de GitHub para poder subir el código.
 
 ## Dónde está cada cosa
 
+- Código: [GitHub](https://github.com/mcclainejohn84/AssistantPro), rama `main`. Cada versión se sube allí y llega a tu Mac.
 - Requisitos y plan del prototipo: [documento del proyecto](https://claude.ai/artifact/4eT2iK1nj6NBtEd16HR2AC)
 - Cómo instalar, arrancar, configurar Google e invitar: [README.md](README.md)
 - Seguridad: [SEGURIDAD.md](SEGURIDAD.md)

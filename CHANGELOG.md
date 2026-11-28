@@ -2,6 +2,11 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.2] - 2026-11-28
+
+### Cambiado
+- El código está subido a GitHub (https://github.com/mcclainejohn84/AssistantPro, rama `main`), y desde ahora cada versión se sube allí además de llegar a tu Mac.
+
 ## [0.3.1] - 2026-11-27
 
 ### Corregido
