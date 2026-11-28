@@ -1,6 +1,6 @@
 {
   "name": "asistente",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.0",
@@ -12,7 +12,8 @@
     "dev:servidor": "node scripts/dependencias.mjs && pnpm --filter @asistente/server dev",
     "dev:app": "node scripts/dependencias.mjs && pnpm --filter @asistente/desktop dev",
     "build": "pnpm -r build",
-    "test": "node scripts/version.mjs --comprobar && pnpm -r test",
+    "test": "node scripts/version.mjs --comprobar && node scripts/secretos.mjs && pnpm -r test",
+    "secretos:comprobar": "node scripts/secretos.mjs",
     "typecheck": "pnpm -r typecheck",
     "version:nueva": "node scripts/version.mjs",
     "version:comprobar": "node scripts/version.mjs --comprobar"

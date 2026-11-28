@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import type { ModoAcceso } from '@asistente/shared';
 import paquete from '../package.json' with { type: 'json' };
 import { exigirSesion } from './auth/peticion';
+import { cerrarSesionesDeOtroModo } from './auth/sesiones';
 import { rutasAccesoPrivadas, rutasAccesoPublicas } from './auth/rutas';
 import { rutasCambios } from './cambios/rutas';
 import type { Cifrador } from './cifrado';
@@ -97,6 +98,17 @@ export function construirApp({
           log: app.log,
         })
       : null;
+  // Al cambiar de modo (local ↔ Google), las sesiones del otro modo dejan de valer.
+  app.addHook('onReady', async () => {
+    const cerradas = await cerrarSesionesDeOtroModo(db, modo);
+    if (cerradas > 0) {
+      app.log.info(
+        modo === 'google'
+          ? `Cerradas ${cerradas} sesiones del modo local: en la app, entra con Google.`
+          : `Cerradas ${cerradas} sesiones de otros usuarios: en modo local solo entra el propietario.`,
+      );
+    }
+  });
   if (sincronizador && sincronizacionPeriodica) app.addHook('onReady', async () => sincronizador.iniciar());
   app.addHook('onClose', async () => sincronizador?.detener());
 

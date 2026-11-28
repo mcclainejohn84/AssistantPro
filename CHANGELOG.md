@@ -2,6 +2,15 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.3] - 2026-11-28
+
+### Corregido
+- Al configurar Google en el `.env`, la app seguía entrando sola con la sesión del modo local y nunca mostraba **Entrar con Google**. Ahora, al arrancar en modo Google, el servidor cierra las sesiones del modo local y la app vuelve a la pantalla de entrada. Al volver al modo local, solo sigue valiendo la sesión del propietario.
+
+### Añadido
+- Control de secretos en `pnpm test` (y `pnpm secretos:comprobar`): falla si Git sigue un `.env` o si algún archivo tiene algo con forma de secreto (de Google, de Claude, de GitHub, una clave privada, un token de sesión o una contraseña de la base de datos). Dice dónde, sin enseñar el secreto.
+- 3 pruebas nuevas del cambio de modo (137 en total).
+
 ## [0.3.2] - 2026-11-28
 
 ### Cambiado

@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, gt } from 'drizzle-orm';
-import type { Plataforma, Rol, Sesion } from '@asistente/shared';
+import { and, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm';
+import type { ModoAcceso, Plataforma, Rol, Sesion } from '@asistente/shared';
 import type { BaseDeDatos } from '../db/conexion';
-import { dispositivos, usuarios } from '../db/schema';
+import { dispositivos, ID_PROPIETARIO, usuarios } from '../db/schema';
 
 /** Una sesión sin usar caduca a los 90 días; cada uso la alarga. */
 export const DIAS_SESION = 90;
@@ -95,6 +95,26 @@ export async function revocarSesion(db: BaseDeDatos, usuarioId: string, disposit
     .where(and(eq(dispositivos.id, dispositivoId), eq(dispositivos.usuarioId, usuarioId), eq(dispositivos.revocado, false)))
     .returning({ id: dispositivos.id });
   return filas.length > 0;
+}
+
+/**
+ * Al arrancar, cierra las sesiones que no corresponden al modo:
+ * - Modo Google: las de usuarios sin cuenta de Google, es decir, las que se abrieron en modo local.
+ *   Así la app vuelve a la pantalla de entrada y hay que entrar con Google.
+ * - Modo local: las de cualquier usuario que no sea el propietario (solo hay un usuario).
+ * Devuelve cuántas ha cerrado.
+ */
+export async function cerrarSesionesDeOtroModo(db: BaseDeDatos, modo: ModoAcceso): Promise<number> {
+  const deOtroModo =
+    modo === 'google'
+      ? inArray(dispositivos.usuarioId, db.select({ id: usuarios.id }).from(usuarios).where(isNull(usuarios.googleSub)))
+      : ne(dispositivos.usuarioId, ID_PROPIETARIO);
+  const filas = await db
+    .update(dispositivos)
+    .set({ revocado: true })
+    .where(and(eq(dispositivos.revocado, false), deOtroModo))
+    .returning({ id: dispositivos.id });
+  return filas.length;
 }
 
 /** Cierra todas las sesiones de un usuario (al quitarle el acceso). */

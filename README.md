@@ -159,7 +159,7 @@ Si envías `version` al editar o borrar y el registro ha cambiado entretanto, el
 ## Pruebas y comprobaciones
 
 ```bash
-pnpm test        # comprueba la versión y pasa las pruebas (con una base de datos en memoria)
+pnpm test        # comprueba la versión, que no hay secretos en Git, y pasa las pruebas (con una base de datos en memoria)
 pnpm typecheck   # comprobación de tipos
 pnpm build       # compila el servidor (apps/server/dist) y la app (apps/desktop/out)
 
@@ -183,12 +183,14 @@ pnpm version:nueva 0.3.0   # cambia la versión de todos los paquetes
 | "Google no ha verificado esta aplicación" | Es normal en una app personal: **Configuración avanzada → Ir a AssistantPro** |
 | El calendario dice "Sin permiso para tu calendario" | Al entrar no marcaste el acceso al calendario. Pulsa **Conectar** en Ajustes o en el Calendario y acéptalo |
 | No se puede arrancar: "Falta ADMIN_EMAIL" | Con Google configurado hace falta tu correo de administrador en `apps/server/.env` |
+| Has puesto Google en el `.env` y la app sigue entrando sola, sin "Entrar con Google" | Para `pnpm dev` (Ctrl+C) y vuelve a arrancarlo: el `.env` solo se lee al arrancar. Desde la 0.3.3, al arrancar con Google la app vuelve sola a la pantalla de entrada |
+| `pnpm test` dice "Control de secretos: hay algo que no puede ir a Git" | Un `.env` o un secreto ha acabado en un archivo que se subiría. Sácalo de ahí (los secretos van solo en `apps/server/.env`) |
 
 ## Estructura
 
 ```text
 asistente/
-├── scripts/               herramientas del proyecto (versiones)
+├── scripts/               herramientas del proyecto (versiones, dependencias, control de secretos)
 ├── apps/
 │   ├── server/            servidor: API, datos, puntos y noticias
 │   │   ├── src/db/        esquema de datos y conexión

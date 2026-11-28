@@ -40,6 +40,7 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - En el servidor **solo se guarda su huella** (SHA-256): quien lea la base de datos no puede usarla.
 - En la app, el token lo guarda el proceso principal, **cifrado con el almacén seguro del sistema** (Llavero en el Mac, DPAPI en Windows). La interfaz nunca lo ve: todas las llamadas pasan por el proceso principal. Si el sistema no ofrece cifrado, el token solo vive en memoria.
 - Caducan a los 90 días sin uso. Desde Ajustes ves tus equipos y puedes cerrar la sesión de cualquiera (por ejemplo, si lo pierdes). Al quitar el acceso a un usuario se cierran todas sus sesiones al momento.
+- **Al cambiar de modo, las sesiones del otro modo dejan de valer.** Al arrancar en modo Google, el servidor cierra las sesiones de usuarios sin cuenta de Google (las del modo local). Al arrancar en modo local, las de cualquiera que no sea el propietario.
 
 ## Invitaciones
 
@@ -101,6 +102,8 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 | Tokens de Google | Cifrados en la base de datos | Desconectar Google Calendar o quitar el permiso en myaccount.google.com |
 | `DATABASE_URL` | `.env` | Cambiar la contraseña en Neon |
 
+Git ignora los `.env` (`.gitignore`), y `pnpm test` pasa antes un **control de secretos** (`scripts/secretos.mjs`): falla si Git sigue un `.env` o si algún archivo que se subiría tiene algo con forma de secreto (de Google, de Claude, de GitHub, una clave privada, un token de sesión o una contraseña de la base de datos). Como cada versión pasa `pnpm test` antes del commit, un secreto no llega a GitHub.
+
 Si un secreto llega a subirse a GitHub, **no basta con borrarlo**: hay que cambiarlo (rotarlo), porque queda en el historial.
 
 ## Lo que falta (conocido)
@@ -126,7 +129,7 @@ Revisión de todos los cambios con el plugin **securitymaxxing** (`/securitymaxx
 | Gravedad | Qué pasaba | Corrección |
 | --- | --- | --- |
 | Media | El modo local, puesto detrás de un proxy inverso, daría una sesión de administrador a cualquiera (todo parecería venir de 127.0.0.1) | En modo local se rechaza cualquier petición reenviada por un proxy |
-| Baja | Las sesiones creadas en modo local seguían valiendo al pasar a entrar con Google | Al reclamar el administrador los datos, se cierran esas sesiones |
+| Baja | Las sesiones creadas en modo local seguían valiendo al pasar a entrar con Google | Al reclamar el administrador los datos, se cierran esas sesiones. En la 0.3.3 se cierran ya al arrancar en modo Google, antes de que el administrador entre |
 | Baja | Con Google se podía escuchar fuera del equipo por HTTP sin cifrar | Fuera de este equipo, `URL_PUBLICA` tiene que ser `https://` |
 | Baja | Un usuario sin acceso seguía sincronizando su Google Calendar | Se le retira el permiso de Google al quitarle el acceso y no se sincroniza |
 
@@ -137,7 +140,7 @@ Revisión de todos los cambios con el plugin **securitymaxxing** (`/securitymaxx
 - [ ] ¿Cada consulta nueva filtra por el usuario de la sesión? ¿Está la ruta nueva en `test/aislamiento.test.ts`?
 - [ ] ¿Todo lo que entra se valida con Zod y con lista de campos permitidos?
 - [ ] ¿Las rutas delicadas tienen límite de peticiones?
-- [ ] ¿Ningún secreto, token o dato personal acaba en el código, en el registro o en un mensaje de error?
+- [ ] ¿Ningún secreto, token o dato personal acaba en el código, en el registro o en un mensaje de error? ¿Pasa el control de secretos de `pnpm test`?
 - [ ] ¿Se respetan las protecciones de la app de escritorio (nada de `nodeIntegration`, `webview` ni páginas externas dentro)?
 - [ ] ¿Sigue siendo cierto este documento?
 

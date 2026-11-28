@@ -16,7 +16,7 @@ Claude programa; el usuario decide qué se construye y cómo, y prueba cada camb
 3. Actualiza `ESTADO.md`: versión actual y fecha, tabla de hitos, qué funciona, limitaciones y siguiente paso.
 4. Actualiza `README.md` si cambia cómo se instala, se arranca, se configura o se usa.
 5. Repasa la lista de comprobación de `SEGURIDAD.md` y actualiza el documento si algo cambia.
-6. Pasa `pnpm test` (incluye `pnpm version:comprobar`) y `pnpm typecheck`.
+6. Pasa `pnpm test` (incluye `pnpm version:comprobar` y el control de secretos) y `pnpm typecheck`.
 7. Haz un commit con el mensaje en español y crea la etiqueta anotada `vX.Y.Z`.
 8. Sube `main` a GitHub (`origin`) y lleva la versión al Mac del usuario.
 
