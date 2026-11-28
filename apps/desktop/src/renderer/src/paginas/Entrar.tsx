@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CalendarDays,
   Check,
+  FlaskConical,
   Flame,
   ListChecks,
   Loader2,
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react';
 import { Logo } from '@/componentes/Marca';
 import { unir } from '@/componentes/ui';
-import type { EstadoSesionApp } from '@/global';
+import type { EstadoSesionApp, FormaDeEntrar } from '@/global';
 import { cancelarEntrada, entrar, mensajeDeAcceso } from '@/lib/sesion';
 
 const FUNCIONES = [
@@ -28,20 +29,28 @@ const FUNCIONES = [
 type Paso = 'inicio' | 'esperando';
 
 /**
- * Pantalla de entrada. Con Google: se abre el navegador del sistema, la persona entra en su cuenta
- * y la app vuelve sola. Solo con invitación.
+ * Pantalla de entrada.
+ * - Con Google: se abre el navegador del sistema, la persona entra en su cuenta y la app vuelve
+ *   sola. Solo con invitación. Es tu cuenta de verdad.
+ * - En modo local (solo en este equipo): la demo con datos de ejemplo, sin Google.
+ * Con Google configurado, en el equipo del servidor se ofrecen las dos.
  */
 export function Entrar({ estado, onReintentar }: { estado: EstadoSesionApp | undefined; onReintentar: () => void }) {
   const [paso, setPaso] = useState<Paso>('inicio');
+  const [entrandoLocal, setEntrandoLocal] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const modo = estado?.modo ?? 'google';
+  // Sin respuesta del servidor todavía, se enseña la entrada con Google.
+  const conGoogle = estado?.conectado ? estado.google : true;
+  const conLocal = !!estado?.conectado && estado.local;
   const sinServidor = estado && !estado.conectado;
 
-  const empezar = async () => {
+  const empezar = async (forma: FormaDeEntrar) => {
     setError(null);
-    setPaso('esperando');
-    const resultado = await entrar();
+    if (forma === 'google') setPaso('esperando');
+    else setEntrandoLocal(true);
+    const resultado = await entrar(forma);
     setPaso('inicio');
+    setEntrandoLocal(false);
     if (!resultado.ok && resultado.error !== 'cancelado') setError(resultado.error);
   };
 
@@ -116,12 +125,12 @@ export function Entrar({ estado, onReintentar }: { estado: EstadoSesionApp | und
           ) : (
             <>
               <h2 className="titulo-display text-[34px] leading-tight font-semibold">
-                {modo === 'local' ? 'Bienvenido' : 'Entra en tu cuenta'}
+                {conGoogle ? 'Entra en tu cuenta' : 'Bienvenido'}
               </h2>
               <p className="mt-2 text-[15px] text-tinta-2">
-                {modo === 'local'
-                  ? 'Este servidor funciona en modo local: un solo usuario, solo en este equipo.'
-                  : 'Usa tu cuenta de Google. Así también se conecta tu calendario.'}
+                {conGoogle
+                  ? 'Usa tu cuenta de Google. Así también se conecta tu calendario.'
+                  : 'Este servidor funciona en modo local: la demo con datos de ejemplo, solo en este equipo.'}
               </p>
 
               {sinServidor && (
@@ -139,15 +148,43 @@ export function Entrar({ estado, onReintentar }: { estado: EstadoSesionApp | und
               )}
 
               <button
-                onClick={() => void empezar()}
-                disabled={sinServidor}
+                onClick={() => void empezar(conGoogle ? 'google' : 'local')}
+                disabled={sinServidor || entrandoLocal}
                 className="group mt-8 flex h-[54px] w-full items-center justify-center gap-3 rounded-2xl bg-tinta text-[15.5px] font-semibold text-fondo shadow-[0_14px_40px_-16px_rgba(255,200,140,0.55)] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {modo === 'local' ? 'Entrar en este equipo' : 'Entrar con Google'}
-                <ArrowRight className="size-[18px] transition group-hover:translate-x-0.5" />
+                {conGoogle ? 'Entrar con Google' : 'Entrar en este equipo'}
+                {!conGoogle && entrandoLocal ? (
+                  <Loader2 className="size-[18px] animate-spin" />
+                ) : (
+                  <ArrowRight className="size-[18px] transition group-hover:translate-x-0.5" />
+                )}
               </button>
 
-              {modo === 'google' && (
+              {conGoogle && conLocal && (
+                <>
+                  <div className="my-5 flex items-center gap-3 text-[12px] tracking-[0.18em] text-tinta-3 uppercase">
+                    <span className="h-px flex-1 bg-linea" />o<span className="h-px flex-1 bg-linea" />
+                  </div>
+                  <button
+                    onClick={() => void empezar('local')}
+                    disabled={entrandoLocal}
+                    className="group flex w-full items-center gap-4 rounded-2xl border border-borde bg-panel px-5 py-4 text-left transition hover:border-acento/40 hover:bg-elevado disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-acento/10 text-acento">
+                      {entrandoLocal ? <Loader2 className="size-[19px] animate-spin" /> : <FlaskConical className="size-[19px]" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-semibold">Entrar en modo local</span>
+                      <span className="mt-0.5 block text-[13px] leading-snug text-tinta-3">
+                        La demo, con datos de ejemplo. Sin Google y solo en este equipo.
+                      </span>
+                    </span>
+                    <ArrowRight className="size-4 shrink-0 text-tinta-3 transition group-hover:translate-x-0.5 group-hover:text-tinta" />
+                  </button>
+                </>
+              )}
+
+              {conGoogle && (
                 <ul className="mt-9 space-y-4 border-t border-linea pt-7 text-[13.5px] text-tinta-2">
                   <Garantia icono={<UserRoundCheck className="size-[17px]" />}>
                     <strong className="font-semibold text-tinta">Solo con invitación.</strong> Si no tienes una, pídela a quien administra AssistantPro.

@@ -108,6 +108,32 @@ describe('Google Calendar en los dos sentidos', () => {
     expect(reuniones).toHaveLength(1);
   });
 
+  it('si la API de Google Calendar no está habilitada, dice qué hacer; al habilitarla, se recupera', async () => {
+    entorno.google.fallarConMotivo('SERVICE_DISABLED');
+    await expect(sincronizar()).rejects.toThrow();
+    const conError = (await peticion({ method: 'GET', url: '/calendario/google' })).json();
+    expect(conError.ultimoError).toMatch(/API de Google Calendar no está habilitada/);
+    expect(conError.ultimoError).not.toMatch(/PERMISSION_DENIED/);
+    expect(conError.necesitaReconectar).toBe(false);
+    await sincronizar();
+    expect((await peticion({ method: 'GET', url: '/calendario/google' })).json().ultimoError).toBeNull();
+  });
+
+  it('si Google dice que falta el permiso del calendario, pide volver a conectarlo', async () => {
+    entorno.google.fallarConMotivo('ACCESS_TOKEN_SCOPE_INSUFFICIENT');
+    await expect(sincronizar()).rejects.toThrow();
+    expect((await peticion({ method: 'GET', url: '/calendario/google' })).json()).toMatchObject({
+      conectado: false,
+      necesitaReconectar: true,
+      ultimoError: expect.stringMatching(/Vuelve a conectar Google Calendar/),
+    });
+    await entorno.entrarConGoogle(identidad(ADMIN, 'sub-admin'));
+    expect((await peticion({ method: 'GET', url: '/calendario/google' })).json()).toMatchObject({
+      conectado: true,
+      necesitaReconectar: false,
+    });
+  });
+
   it('si Google retira el permiso, pide volver a entrar; al volver a entrar, se recupera', async () => {
     entorno.google.revocarTodo('refresco-sub-admin');
     entorno.construida.almacen!.olvidar(usuarioId); // como si el servidor se hubiera reiniciado

@@ -9,7 +9,7 @@ import {
 } from '@asistente/shared';
 import { revocarTodas } from '../auth/sesiones';
 import type { BaseDeDatos, Transaccion } from '../db/conexion';
-import { dispositivos, EMAIL_PROPIETARIO, ID_PROPIETARIO, invitaciones, usuarios } from '../db/schema';
+import { EMAIL_PROPIETARIO, ID_PROPIETARIO, invitaciones, usuarios } from '../db/schema';
 import { ErrorApi } from '../errores';
 import type { IdentidadGoogle } from '../google/proveedor';
 import { crearInteresesIniciales } from '../intereses/iniciales';
@@ -39,8 +39,8 @@ export type ResultadoAcceso = { usuario: FilaUsuario } | { error: ErrorAcceso };
 /**
  * Decide si una cuenta de Google puede entrar y con qué usuario:
  * 1. Si ya entró antes (mismo "sub" de Google), es ese usuario.
- * 2. Si es el administrador (ADMIN_EMAIL), entra sin invitación; la primera vez reclama los datos
- *    que ya había en este equipo (el usuario propietario de la 0.2.x).
+ * 2. Si es el administrador (ADMIN_EMAIL), entra sin invitación; la primera vez, con una cuenta
+ *    nueva y vacía (la demo del modo local no se toca).
  * 3. Si tiene una invitación válida para su correo, se crea su usuario y la invitación se gasta.
  * 4. Si no, no entra.
  * El correo tiene que estar verificado por Google.
@@ -75,24 +75,14 @@ export async function resolverAcceso(
     if (adminEmail && email === adminEmail) {
       const [conCorreo] = await tx.select().from(usuarios).where(eq(usuarios.email, email));
       if (conCorreo) {
-        if (conCorreo.googleSub) return { error: 'no_invitado' as const }; // El correo ya es de otra cuenta de Google.
+        // El correo ya es de otra cuenta de Google (o, por si acaso, de la demo local, que nunca se enlaza).
+        if (conCorreo.googleSub || conCorreo.id === ID_PROPIETARIO) return { error: 'no_invitado' as const };
         const [enlazado] = await tx
           .update(usuarios)
           .set({ ...perfil, googleSub: identidad.sub, rol: 'admin', activo: true })
           .where(eq(usuarios.id, conCorreo.id))
           .returning();
         return { usuario: enlazado! };
-      }
-      // Reclamar los datos del propietario de la 0.2.x, si nadie los ha reclamado aún.
-      const [propietario] = await tx
-        .update(usuarios)
-        .set({ ...perfil, email, googleSub: identidad.sub, rol: 'admin', activo: true })
-        .where(and(eq(usuarios.id, ID_PROPIETARIO), eq(usuarios.email, EMAIL_PROPIETARIO), isNull(usuarios.googleSub)))
-        .returning();
-      if (propietario) {
-        // Las sesiones del modo local no pasaron por Google: dejan de valer al pasar a cuentas.
-        await tx.update(dispositivos).set({ revocado: true }).where(eq(dispositivos.usuarioId, ID_PROPIETARIO));
-        return { usuario: propietario };
       }
       const [nuevo] = await tx.insert(usuarios).values({ ...perfil, email, googleSub: identidad.sub, rol: 'admin' }).returning();
       await crearInteresesIniciales(tx, nuevo!.id);
@@ -190,6 +180,8 @@ export async function listarUsuarios(db: BaseDeDatos): Promise<UsuarioAdmin[]> {
 /** Quitar o devolver el acceso. Quitarlo cierra todas sus sesiones al momento. */
 export async function cambiarAcceso(db: BaseDeDatos, id: string, activo: boolean, quien: string): Promise<UsuarioAdmin> {
   if (id === quien) throw new ErrorApi(400, 'datos_no_validos', 'No puedes quitarte el acceso a ti mismo');
+  // La demo del modo local no es una persona con acceso: no se gestiona desde aquí.
+  if (id === ID_PROPIETARIO) throw new ErrorApi(404, 'no_encontrado', 'El usuario no existe');
   const [fila] = await db.update(usuarios).set({ activo }).where(eq(usuarios.id, id)).returning();
   if (!fila) throw new ErrorApi(404, 'no_encontrado', 'El usuario no existe');
   if (!activo) await revocarTodas(db, id);

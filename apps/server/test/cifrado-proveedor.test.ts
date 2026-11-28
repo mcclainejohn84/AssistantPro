@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { crearCifrador, generarClave } from '../src/cifrado';
 import { ALCANCE_CALENDARIO, crearProveedorGoogle, ErrorGoogle } from '../src/google/proveedor';
+import { mensajeDeErrorGoogle } from '../src/google/calendario';
 
 describe('cifrado de los tokens guardados', () => {
   const cifrador = crearCifrador(generarClave());
@@ -120,6 +121,39 @@ describe('cliente de Google', () => {
     expect(error).toBeInstanceOf(ErrorGoogle);
     expect((error as ErrorGoogle).codigo).toBe('invalid_grant');
     expect((error as ErrorGoogle).message).not.toContain('dato sensible');
+  });
+
+  it('lee el motivo de un 403 de la API (p. ej. Calendar sin habilitar) sin guardar el mensaje', async () => {
+    const cuerpo = {
+      error: {
+        code: 403,
+        message: 'Google Calendar API has not been used in project 123 before or it is disabled. dato sensible',
+        errors: [{ message: 'dato sensible', domain: 'usageLimits', reason: 'accessNotConfigured' }],
+        status: 'PERMISSION_DENIED',
+        details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'SERVICE_DISABLED', domain: 'googleapis.com' }],
+      },
+    };
+    const google = crearProveedorGoogle({
+      clientId: CLIENTE,
+      clientSecret: 'secreto',
+      fetch: (async () => new Response(JSON.stringify(cuerpo), { status: 403 })) as unknown as typeof fetch,
+    });
+    const error = (await google.listarEventos('a', {}).catch((fallo: unknown) => fallo)) as ErrorGoogle;
+    expect(error).toBeInstanceOf(ErrorGoogle);
+    expect(error).toMatchObject({ estado: 403, codigo: 'PERMISSION_DENIED', motivo: 'SERVICE_DISABLED' });
+    expect(error.message).not.toContain('dato sensible');
+    expect(mensajeDeErrorGoogle(error)).toMatch(/API de Google Calendar no está habilitada/);
+  });
+
+  it('un motivo con forma rara no se guarda', async () => {
+    const cuerpo = { error: { status: 'PERMISSION_DENIED', errors: [{ reason: 'texto con espacios <b>' }] } };
+    const google = crearProveedorGoogle({
+      clientId: CLIENTE,
+      clientSecret: 'secreto',
+      fetch: (async () => new Response(JSON.stringify(cuerpo), { status: 403 })) as unknown as typeof fetch,
+    });
+    const error = (await google.listarEventos('a', {}).catch((fallo: unknown) => fallo)) as ErrorGoogle;
+    expect(error.motivo).toBeUndefined();
   });
 
   it('el desafío PKCE de la app es el SHA-256 en base64url (43 caracteres)', () => {

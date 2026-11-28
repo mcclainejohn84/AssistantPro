@@ -1,14 +1,17 @@
 import { CalendarDays, RefreshCw } from 'lucide-react';
-import { useEstadoGoogle, useSincronizarGoogle } from '@/lib/cuentas';
+import { useEstadoGoogle, useSincronizarGoogle, useYo } from '@/lib/cuentas';
 import { haceTiempo } from '@/lib/formato';
 import { useAvisos } from '@/lib/recompensas';
-import { entrar, mensajeDeAcceso, useEstadoSesion } from '@/lib/sesion';
+import { entrar, mensajeDeAcceso } from '@/lib/sesion';
 import { unir } from './ui';
 
-/** Estado de Google Calendar en la cabecera del calendario: sincronizado hace X, o conectar. */
+/**
+ * Estado de Google Calendar en la cabecera del calendario: sincronizado hace X, o conectar.
+ * Solo con una cuenta de Google (en la demo del modo local no hay Google Calendar).
+ */
 export function EstadoGoogle() {
-  const { data: sesion } = useEstadoSesion();
-  const activo = sesion?.modo === 'google';
+  const { data: yo } = useYo();
+  const activo = !!yo && !yo.local;
   const { data: estado } = useEstadoGoogle(activo);
   const sincronizar = useSincronizarGoogle();
   const { avisar } = useAvisos();
@@ -18,7 +21,7 @@ export function EstadoGoogle() {
     return (
       <button
         onClick={() =>
-          void entrar().then((resultado) => {
+          void entrar('google').then((resultado) => {
             if (!resultado.ok && resultado.error !== 'cancelado') avisar(mensajeDeAcceso(resultado.error), 'error');
           })
         }

@@ -60,4 +60,30 @@ describe('configuración', () => {
     expect(() => leerConfig({ ...google, NODE_ENV: 'production' })).toThrow('CLAVE_CIFRADO');
     expect(leerConfig({ ...google, NODE_ENV: 'production', CLAVE_CIFRADO: 'clave' }).claveCifrado).toBe('clave');
   });
+
+  it('con Google en este equipo también se puede entrar en modo local (la demo)', () => {
+    expect(leerConfig({}).entradaLocal).toBe(true);
+    expect(leerConfig({ ...google }).entradaLocal).toBe(true);
+    expect(leerConfig({ ...google, ENTRADA_LOCAL: 'no' }).entradaLocal).toBe(false);
+    expect(leerConfig({ ...google, ENTRADA_LOCAL: 'Sí' }).entradaLocal).toBe(true);
+  });
+
+  it('la entrada local nunca existe con el servidor accesible desde fuera ni en producción', () => {
+    const fuera = { ...google, HOST: '0.0.0.0', URL_PUBLICA: 'https://asistente.ejemplo.com' };
+    expect(leerConfig(fuera).entradaLocal).toBe(false);
+    // Escuchando en 127.0.0.1 pero con una dirección pública: hay un proxy o un túnel delante.
+    const tunel = { ...google, URL_PUBLICA: 'https://asistente.ejemplo.com' };
+    expect(leerConfig(tunel).entradaLocal).toBe(false);
+    expect(() => leerConfig({ ...tunel, ENTRADA_LOCAL: 'si' })).toThrow('ENTRADA_LOCAL');
+    expect(() => leerConfig({ URL_PUBLICA: 'https://asistente.ejemplo.com' })).toThrow('solo puede usarse en este equipo');
+    expect(leerConfig({ ...google, NODE_ENV: 'production', CLAVE_CIFRADO: 'clave' }).entradaLocal).toBe(false);
+    // Pedirla a la fuerza en esos casos no arranca.
+    expect(() => leerConfig({ ...fuera, ENTRADA_LOCAL: 'si' })).toThrow('ENTRADA_LOCAL');
+    expect(() => leerConfig({ ...google, NODE_ENV: 'production', CLAVE_CIFRADO: 'clave', ENTRADA_LOCAL: 'si' })).toThrow('ENTRADA_LOCAL');
+  });
+
+  it('ENTRADA_LOCAL solo admite si o no, y sin Google no se puede quitar', () => {
+    expect(() => leerConfig({ ...google, ENTRADA_LOCAL: 'quizá' })).toThrow('ENTRADA_LOCAL');
+    expect(() => leerConfig({ ENTRADA_LOCAL: 'no' })).toThrow('no habría forma de entrar');
+  });
 });

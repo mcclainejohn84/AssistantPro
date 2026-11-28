@@ -15,7 +15,7 @@ import { ID_PROPIETARIO } from '../db/schema';
 import { ErrorApi } from '../errores';
 import type { AccesoGoogle } from '../google/acceso';
 import type { AlmacenGoogle } from '../google/calendario';
-import { paginaSencilla } from '../inicio';
+import { paginaSencilla, type Entradas } from '../inicio';
 import type { Limite } from '../limites';
 import { validar } from '../validar';
 import { contextoDe } from './peticion';
@@ -40,17 +40,26 @@ const IPS_LOCALES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 interface OpcionesAcceso {
   db: BaseDeDatos;
   modo: ModoAcceso;
+  entradas: Entradas;
   acceso: AccesoGoogle | null;
   limite: Limite;
 }
 
 /** Rutas públicas para iniciar sesión. Tienen límites de peticiones estrictos. */
 export const rutasAccesoPublicas =
-  ({ db, modo, acceso, limite }: OpcionesAcceso): FastifyPluginAsync =>
+  ({ db, modo, entradas, acceso, limite }: OpcionesAcceso): FastifyPluginAsync =>
   async (app) => {
-    app.get('/auth/configuracion', async (): Promise<ConfiguracionAcceso> => ({ modo, soloInvitacion: modo === 'google' }));
+    app.get(
+      '/auth/configuracion',
+      async (): Promise<ConfiguracionAcceso> => ({
+        modo,
+        google: entradas.google,
+        local: entradas.local,
+        soloInvitacion: entradas.google,
+      }),
+    );
 
-    if (modo === 'google' && acceso) {
+    if (entradas.google && acceso) {
       app.post('/auth/google/iniciar', limite(10), async (peticion) => {
         return acceso.iniciar(validar(IniciarGoogleSchema, peticion.body));
       });
@@ -69,9 +78,10 @@ export const rutasAccesoPublicas =
       });
     }
 
-    if (modo === 'local') {
-      // Solo sin Google configurado, solo desde este equipo y solo desde la app (cabecera propia:
-      // un navegador no puede enviarla a otro sitio sin permiso CORS, que el servidor nunca da).
+    if (entradas.local) {
+      // La demo, sin Google. Solo con el servidor escuchando en este equipo (config.ts), solo desde
+      // este equipo y solo desde la app (cabecera propia: un navegador no puede enviarla a otro
+      // sitio sin permiso CORS, que el servidor nunca da).
       app.post('/auth/local', limite(10), async (peticion) => {
         if (!IPS_LOCALES.has(peticion.ip) || peticion.headers['x-assistantpro'] !== '1') {
           throw new ErrorApi(403, 'prohibido', 'El acceso local solo se permite desde la app en este equipo');
@@ -91,10 +101,12 @@ export const rutasAccesoPrivadas =
     app.get('/auth/yo', async (peticion): Promise<Yo> => {
       const contexto = contextoDe(peticion);
       const usuario = await obtenerUsuario(db, contexto.usuarioId);
+      const local = usuario.id === ID_PROPIETARIO;
       return {
         usuario: aUsuario(usuario),
         dispositivoId: contexto.dispositivoId!,
-        calendario: almacen ? await almacen.estado(contexto.usuarioId) : SIN_CALENDARIO,
+        local,
+        calendario: almacen && !local ? await almacen.estado(contexto.usuarioId) : SIN_CALENDARIO,
       };
     });
 

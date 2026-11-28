@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('asistente', {
   plataforma: process.platform,
   sesion: {
     estado: () => ipcRenderer.invoke('sesion:estado'),
-    entrar: () => ipcRenderer.invoke('sesion:entrar'),
+    entrar: (forma: 'google' | 'local') => ipcRenderer.invoke('sesion:entrar', forma),
     cancelar: () => ipcRenderer.invoke('sesion:cancelar'),
     salir: () => ipcRenderer.invoke('sesion:salir'),
     alCambiar: (escuchar: () => void) => {

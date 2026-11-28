@@ -65,14 +65,26 @@ ipcMain.handle('api', async (_evento, { metodo, ruta, cuerpo }: PeticionApi) => 
   }
 });
 
+interface ConfiguracionServidor {
+  modo: 'google' | 'local';
+  google: boolean;
+  local: boolean;
+}
+
+/** Cómo se entra en el servidor (los servidores anteriores a la 0.3.4 solo dicen el modo). */
+async function leerConfiguracion(): Promise<ConfiguracionServidor> {
+  const respuesta = await fetch(`${servidor}/auth/configuracion`, { signal: AbortSignal.timeout(5000) });
+  const datos = (await respuesta.json()) as Partial<ConfiguracionServidor>;
+  const modo = datos.modo === 'local' ? 'local' : 'google';
+  return { modo, google: datos.google ?? modo === 'google', local: datos.local ?? modo === 'local' };
+}
+
 /** Cómo se entra en este servidor y si este equipo ya tiene sesión. */
 ipcMain.handle('sesion:estado', async () => {
   try {
-    const respuesta = await fetch(`${servidor}/auth/configuracion`, { signal: AbortSignal.timeout(5000) });
-    const { modo } = (await respuesta.json()) as { modo: 'google' | 'local' };
-    return { conectado: true, modo, conSesion: !!sesion.leer() };
+    return { conectado: true, ...(await leerConfiguracion()), conSesion: !!sesion.leer() };
   } catch {
-    return { conectado: false, modo: null, conSesion: !!sesion.leer() };
+    return { conectado: false, modo: null, google: false, local: false, conSesion: !!sesion.leer() };
   }
 });
 
@@ -85,16 +97,18 @@ const inicioConGoogle = crearInicioConGoogle(servidor, () => {
   app.focus({ steal: true });
 });
 
-ipcMain.handle('sesion:entrar', async () => {
-  let modo: 'google' | 'local';
+/** Entrar con Google o en modo local (la demo). La interfaz elige; el servidor dice qué se puede. */
+ipcMain.handle('sesion:entrar', async (_evento, forma: unknown) => {
+  if (forma !== 'google' && forma !== 'local') return { ok: false, error: 'no_disponible' };
+  let configuracion: ConfiguracionServidor;
   try {
-    const respuesta = await fetch(`${servidor}/auth/configuracion`, { signal: AbortSignal.timeout(5000) });
-    modo = ((await respuesta.json()) as { modo: 'google' | 'local' }).modo;
+    configuracion = await leerConfiguracion();
   } catch {
     return { ok: false, error: 'sin_conexion' };
   }
+  if (!configuracion[forma]) return { ok: false, error: 'no_disponible' };
 
-  if (modo === 'local') {
+  if (forma === 'local') {
     try {
       const respuesta = await fetch(`${servidor}/auth/local`, {
         method: 'POST',

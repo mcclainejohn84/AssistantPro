@@ -2,7 +2,7 @@
 
 AssistantPro guarda datos personales: tu agenda, tus tareas, tus notas y el acceso a tu Google Calendar. Este documento explica qué se protege, cómo y qué falta. Es la referencia para cada cambio: si algo de aquí deja de ser cierto, se corrige el código o se actualiza el documento en la misma versión.
 
-Última revisión: versión 0.3.0 (27 de noviembre de 2026).
+Última revisión: versión 0.3.4 (28 de noviembre de 2026).
 
 ## Principios
 
@@ -17,10 +17,18 @@ AssistantPro guarda datos personales: tu agenda, tus tareas, tus notas y el acce
 | Quién | Qué puede hacer |
 | --- | --- |
 | Sin sesión | Ver `/salud`, la página de inicio y empezar a entrar. Nada más. |
+| Demo del modo local | Solo desde la app, en el equipo donde corre el servidor y si el servidor no es accesible desde fuera. Ve y cambia **solo la demo** (los datos de ejemplo). No tiene Google Calendar ni puede invitar ni gestionar a nadie. |
 | Usuario | Todo sobre **sus** datos: tareas, eventos, hábitos, notas, temas, progreso y sus equipos (sesiones). |
 | Administrador | Lo mismo, más invitar, anular invitaciones y quitar o devolver el acceso a otros. No puede ver los datos de los demás. |
 
-El administrador es el correo de `ADMIN_EMAIL`. La primera vez que entra se queda con los datos que ya había en el equipo (los de la 0.2.x).
+El administrador es el correo de `ADMIN_EMAIL`. Entra con una cuenta propia, que empieza vacía; la demo del modo local nunca se enlaza con una cuenta de Google. (Hasta la 0.3.3 el administrador se quedaba con la demo; la migración 0003 se la devuelve al modo local.)
+
+## Modo local (la demo)
+
+- Con Google configurado, en el equipo del servidor también se puede entrar en modo local: la demo con datos de ejemplo, sin Google.
+- Solo existe si el servidor **no es accesible desde fuera**: escucha en `127.0.0.1`, su `URL_PUBLICA` también es de este equipo (si no, habría un proxy o un túnel delante) y no es producción. `ENTRADA_LOCAL=no` lo quita. En la nube no existe nunca.
+- `/auth/local` solo responde a la app (cabecera `X-AssistantPro`, que una web no puede enviar sin permiso CORS) desde `127.0.0.1`, y con la entrada local activa se rechaza cualquier petición reenviada por un proxy.
+- Es una cuenta aparte, sin rol de administrador. Cargar los datos de ejemplo (que borra lo que haya) solo funciona en la demo: en una cuenta de Google esa ruta no existe.
 
 ## Entrar con Google
 
@@ -40,7 +48,7 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - En el servidor **solo se guarda su huella** (SHA-256): quien lea la base de datos no puede usarla.
 - En la app, el token lo guarda el proceso principal, **cifrado con el almacén seguro del sistema** (Llavero en el Mac, DPAPI en Windows). La interfaz nunca lo ve: todas las llamadas pasan por el proceso principal. Si el sistema no ofrece cifrado, el token solo vive en memoria.
 - Caducan a los 90 días sin uso. Desde Ajustes ves tus equipos y puedes cerrar la sesión de cualquiera (por ejemplo, si lo pierdes). Al quitar el acceso a un usuario se cierran todas sus sesiones al momento.
-- **Al cambiar de modo, las sesiones del otro modo dejan de valer.** Al arrancar en modo Google, el servidor cierra las sesiones de usuarios sin cuenta de Google (las del modo local). Al arrancar en modo local, las de cualquiera que no sea el propietario.
+- **Al quitar una forma de entrar, sus sesiones dejan de valer.** Al arrancar sin entrada local (en la nube o con `ENTRADA_LOCAL=no`), el servidor cierra las sesiones de la demo. Al arrancar sin Google, las de las cuentas de Google.
 
 ## Invitaciones
 
@@ -62,6 +70,7 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - Permisos que se piden: `openid`, `email`, `profile` y `calendar.events` (eventos de tus calendarios). Nada de Gmail, Drive ni contactos.
 - El token de refresco se guarda **cifrado con AES-256-GCM** (clave `CLAVE_CIFRADO`); el de acceso (una hora) solo vive en memoria.
 - Si Google retira el permiso, la app lo detecta y pide volver a entrar. Al desconectar, se revoca el token en Google.
+- Si Google rechaza una llamada, se guarda solo el código del motivo (por ejemplo `SERVICE_DISABLED`, si la API de Calendar no está habilitada) y se enseña un mensaje en español con qué hacer. Nunca se guarda el mensaje ni el cuerpo de la respuesta de Google.
 - Solo se envían a Google los eventos que creas o cambias **después** de conectar; los datos de ejemplo nunca se suben.
 - El texto que llega de Google (títulos, descripciones) se recorta y se muestra siempre como texto, nunca como HTML.
 
@@ -77,7 +86,7 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 | Cuerpo máximo de 256 KB; listas con tamaño máximo; como mucho 30 temas de noticias | `app.ts`, servicios |
 | Cabeceras: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, CSP restrictiva, `Cache-Control: no-store` | `app.ts` |
 | Sin CORS: una web de otro sitio no puede leer las respuestas | `app.ts` |
-| Modo local: `/auth/local` solo desde 127.0.0.1 y con la cabecera `X-AssistantPro`, que un navegador no puede enviar a otro sitio sin permiso CORS | `auth/rutas.ts` |
+| Modo local: solo si el servidor no es accesible desde fuera (`HOST` y `URL_PUBLICA` en este equipo, fuera de producción); `/auth/local` solo desde 127.0.0.1 y con la cabecera `X-AssistantPro`, que un navegador no puede enviar a otro sitio sin permiso CORS | `config.ts`, `auth/rutas.ts` |
 | Errores: mensaje genérico al usuario; el detalle, solo en el registro del servidor | `app.ts` |
 | Registro sin cabeceras ni la parte `?…` de las URL (la vuelta de Google lleva el código); nunca se registran tokens | `main.ts`, `google/*` |
 | Llamadas a Google: direcciones fijas, sin seguir redirecciones, con tiempo máximo; de los errores solo se guarda el código | `google/proveedor.ts` |
@@ -134,6 +143,19 @@ Revisión de todos los cambios con el plugin **securitymaxxing** (`/securitymaxx
 | Baja | Un usuario sin acceso seguía sincronizando su Google Calendar | Se le retira el permiso de Google al quitarle el acceso y no se sincroniza |
 
 - **Pendiente para la nube:** `trustProxy` y el límite por IP de los inicios de sesión a medias (ver "Lo que falta").
+
+### 0.3.4 — 28 de noviembre de 2026
+
+Revisión del cambio con el método de securitymaxxing (`/securitymaxxing:diff`): entrar con Google y en modo local a la vez, la cuenta de Google limpia, la migración 0003 y los errores de Google Calendar.
+
+- **Resultado:** ningún problema que bloquee.
+  - La demo no puede llegar a los datos ni a los tokens de las cuentas de Google: es otra cuenta, nunca se enlaza con Google y no administra nada.
+  - Ninguna cuenta de Google puede borrar sus datos con "Cargar datos de ejemplo".
+- **Hallazgo, corregido en esta versión:**
+
+| Gravedad | Qué pasaba | Corrección |
+| --- | --- | --- |
+| Baja | Con el servidor en `127.0.0.1` pero detrás de un túnel que no añade cabeceras de proxy, cualquiera podría entrar en la demo (solo en la demo: ni cuentas de Google ni administración) | La entrada local solo existe si `URL_PUBLICA` también es de este equipo |
 
 ## Lista de comprobación para cada cambio
 

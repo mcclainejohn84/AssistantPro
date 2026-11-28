@@ -24,6 +24,7 @@ export function crearGoogleFalso() {
   let siguienteId = 1;
   const eventos = new Map<string, EventoGoogle & { version: number }>();
   let syncTokenCaducado = false;
+  let falloSiguiente: ErrorGoogle | null = null;
 
   const guardar = (evento: EventoGoogle) => {
     version += 1;
@@ -87,6 +88,11 @@ export function crearGoogleFalso() {
 
     async listarEventos(_token, { syncToken }) {
       llamadas.push(syncToken ? 'listar-incremental' : 'listar-completo');
+      if (falloSiguiente) {
+        const fallo = falloSiguiente;
+        falloSiguiente = null;
+        throw fallo;
+      }
       if (syncToken && syncTokenCaducado) {
         syncTokenCaducado = false;
         throw new ErrorGoogle('Sync token caducado', 410);
@@ -135,6 +141,10 @@ export function crearGoogleFalso() {
     cancelarEvento: (id: string) => guardar({ ...eventos.get(id)!, status: 'cancelled' }),
     caducarSyncToken: () => {
       syncTokenCaducado = true;
+    },
+    /** La próxima lectura del calendario falla como lo haría Google (p. ej. 403 con SERVICE_DISABLED). */
+    fallarConMotivo: (motivo: string, estado = 403) => {
+      falloSiguiente = new ErrorGoogle(`Google respondió ${estado} (PERMISSION_DENIED)`, estado, 'PERMISSION_DENIED', motivo);
     },
     revocarTodo: (refreshToken: string) => revocados.add(refreshToken),
   };

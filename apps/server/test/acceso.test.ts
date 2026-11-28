@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { cuentasGoogle, invitaciones, usuarios } from '../src/db/schema';
+import { cuentasGoogle, ID_PROPIETARIO, invitaciones, usuarios } from '../src/db/schema';
 import { ADMIN, crearEntorno, type Entorno } from './entorno';
 import { identidad } from './google-falso';
 
@@ -16,12 +16,12 @@ afterAll(async () => {
 describe('entrar con Google', () => {
   it('dice cómo se entra sin necesidad de sesión', async () => {
     const respuesta = await entorno.app.inject({ method: 'GET', url: '/auth/configuracion' });
-    expect(respuesta.json()).toEqual({ modo: 'google', soloInvitacion: true });
+    expect(respuesta.json()).toEqual({ modo: 'google', google: true, local: false, soloInvitacion: true });
   });
 
-  it('el administrador entra sin invitación y se queda con los datos que ya había', async () => {
-    // Una nota del propietario (los datos de la 0.2.x).
-    await entorno.peticion({ method: 'POST', url: '/notas', payload: { texto: 'Nota de antes de las cuentas' } });
+  it('el administrador entra sin invitación, con una cuenta nueva y vacía (la demo no se toca)', async () => {
+    // Una nota de la demo del modo local.
+    await entorno.peticion({ method: 'POST', url: '/notas', payload: { texto: 'Nota de la demo' } });
 
     const admin = await entorno.entrarConGoogle(identidad(ADMIN, 'sub-admin', { nombre: 'Ana Admin' }));
     expect(admin.error).toBeNull();
@@ -31,12 +31,28 @@ describe('entrar con Google', () => {
 
     const yo = (await admin.peticion!({ method: 'GET', url: '/auth/yo' })).json();
     expect(yo.usuario).toMatchObject({ email: ADMIN, rol: 'admin', nombre: 'Ana Admin' });
+    expect(yo.usuario.id).not.toBe(ID_PROPIETARIO);
+    expect(yo.local).toBe(false);
     expect(yo.calendario.conectado).toBe(true);
-    const notas = (await admin.peticion!({ method: 'GET', url: '/notas' })).json().notas;
-    expect(notas.map((nota: { texto: string }) => nota.texto)).toContain('Nota de antes de las cuentas');
+    // Empieza de cero: ni notas ni tareas de la demo, pero con los temas de noticias de serie.
+    expect((await admin.peticion!({ method: 'GET', url: '/notas' })).json().notas).toEqual([]);
+    expect((await admin.peticion!({ method: 'GET', url: '/tareas' })).json().tareas).toEqual([]);
+    expect((await admin.peticion!({ method: 'GET', url: '/intereses' })).json().intereses.length).toBeGreaterThan(0);
 
-    // Las sesiones que tenía el propietario (las del modo local) dejan de valer: no pasaron por Google.
-    expect((await entorno.peticion({ method: 'GET', url: '/notas' })).statusCode).toBe(401);
+    // La demo sigue igual y con su sesión.
+    const demo = (await entorno.peticion({ method: 'GET', url: '/notas' })).json().notas;
+    expect(demo.map((nota: { texto: string }) => nota.texto)).toContain('Nota de la demo');
+    expect((await entorno.peticion({ method: 'GET', url: '/auth/yo' })).json()).toMatchObject({
+      local: true,
+      usuario: { id: ID_PROPIETARIO, email: 'propietario@local', rol: 'usuario' },
+    });
+  });
+
+  it('al volver a entrar, el administrador sigue en su cuenta (no en la demo)', async () => {
+    const otraVez = await entorno.entrarConGoogle(identidad(ADMIN, 'sub-admin', { nombre: 'Ana Admin' }));
+    const yo = (await otraVez.peticion!({ method: 'GET', url: '/auth/yo' })).json();
+    expect(yo.usuario.id).not.toBe(ID_PROPIETARIO);
+    expect((await otraVez.peticion!({ method: 'GET', url: '/notas' })).json().notas).toEqual([]);
   });
 
   it('sin invitación no se entra', async () => {

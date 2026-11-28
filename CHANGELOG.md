@@ -2,6 +2,26 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.4] - 2026-11-28
+
+### Añadido
+- Dos formas de entrar en el mismo equipo. Con Google configurado, la pantalla de entrada ofrece **Entrar con Google** (tu cuenta de verdad) y **Entrar en modo local** (la demo con datos de ejemplo, sin Google). Son cuentas separadas. La barra lateral y Ajustes dicen en cuál estás.
+- `ENTRADA_LOCAL=no` quita el modo local cuando hay Google. El modo local solo existe si el servidor no es accesible desde fuera: `HOST` y `URL_PUBLICA` en este equipo, y fuera de producción.
+- Mensajes claros cuando Google Calendar rechaza la sincronización. Por ejemplo, "La API de Google Calendar no está habilitada…" en vez de "Google respondió 403 (PERMISSION_DENIED)". Si falta el permiso del calendario, la app pide volver a conectarlo.
+- 18 pruebas nuevas (155 en total).
+
+### Cambiado
+- El administrador, al entrar con Google, estrena una **cuenta vacía**, como cualquier usuario nuevo (con los temas de noticias de serie), y ya no se queda con la demo.
+  - Migración `0003`: si ya se había quedado con ella, la demo vuelve al modo local con sus datos.
+  - Los eventos que habían llegado de Google Calendar a la demo se quitan, y vuelven a la cuenta de Google al sincronizar.
+  - La conexión con Google y las sesiones de esa cuenta se cierran.
+- La demo del modo local ya no es administradora: invitar y gestionar el acceso es cosa de la cuenta de Google.
+- "Cargar datos de ejemplo" solo está en la demo. En una cuenta de Google borraría tus datos, así que ahí no existe.
+- Con Google configurado, la app ya no entra sola: muestra las dos formas de entrar.
+
+### Seguridad
+- Revisión del cambio (ver SEGURIDAD.md). Un hallazgo de gravedad baja, corregido: el modo local se desactiva si el servidor tiene una dirección pública (un túnel o un proxy delante).
+
 ## [0.3.3] - 2026-11-28
 
 ### Corregido

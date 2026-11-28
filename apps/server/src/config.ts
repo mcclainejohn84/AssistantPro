@@ -14,6 +14,11 @@ export interface Config {
    * local: sin Google configurado; un único usuario y el servidor solo escucha en este equipo.
    */
   modo: ModoAcceso;
+  /**
+   * Se puede entrar en modo local (la demo, sin Google), además de con Google si está configurado.
+   * Solo cuando el servidor escucha en este equipo y no es producción. ENTRADA_LOCAL=no lo quita.
+   */
+  entradaLocal: boolean;
   google: { clientId: string; clientSecret: string } | null;
   /** Correo del administrador (modo Google): entra sin invitación y puede invitar. */
   adminEmail: string | null;
@@ -88,6 +93,27 @@ export function leerConfig(entorno: NodeJS.ProcessEnv = process.env): Config {
     );
   }
 
+  // La entrada local da la demo sin contraseña: solo si el servidor no es accesible desde fuera.
+  // Eso es: escucha solo en este equipo, su dirección pública también es de este equipo (si no,
+  // habría un proxy o un túnel delante y todo parecería venir de 127.0.0.1) y no es producción.
+  const entradaLocalTexto = leer(entorno, 'ENTRADA_LOCAL')?.toLowerCase();
+  if (entradaLocalTexto && !['si', 'sí', 'no'].includes(entradaLocalTexto)) {
+    throw new Error(`ENTRADA_LOCAL tiene que ser "si" o "no", no "${entorno.ENTRADA_LOCAL}".`);
+  }
+  const puedeEntradaLocal = HOSTS_LOCALES.has(host) && HOSTS_LOCALES.has(url.hostname) && !produccion;
+  if (modo === 'local' && !puedeEntradaLocal) {
+    throw new Error('Sin acceso con Google configurado, el servidor solo puede usarse en este equipo: URL_PUBLICA tiene que ser http://127.0.0.1.');
+  }
+  if (entradaLocalTexto && entradaLocalTexto !== 'no' && !puedeEntradaLocal) {
+    throw new Error(
+      'ENTRADA_LOCAL solo se puede activar con el servidor solo en este equipo (HOST y URL_PUBLICA en 127.0.0.1) y fuera de producción.',
+    );
+  }
+  const entradaLocal = puedeEntradaLocal && entradaLocalTexto !== 'no';
+  if (modo === 'local' && !entradaLocal) {
+    throw new Error('Sin Google configurado y con ENTRADA_LOCAL=no no habría forma de entrar. Configura Google o quita ENTRADA_LOCAL.');
+  }
+
   const hostsPermitidos = [
     url.host,
     ...['127.0.0.1', 'localhost', '[::1]'].map((nombre) => `${nombre}:${puerto}`),
@@ -102,6 +128,7 @@ export function leerConfig(entorno: NodeJS.ProcessEnv = process.env): Config {
     puerto,
     host,
     modo,
+    entradaLocal,
     google: clientId && clientSecret ? { clientId, clientSecret } : null,
     adminEmail,
     urlPublica,

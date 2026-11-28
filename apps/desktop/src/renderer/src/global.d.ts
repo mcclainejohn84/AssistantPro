@@ -9,10 +9,16 @@ export interface EstadoSesionApp {
   /** Se pudo hablar con el servidor. */
   conectado: boolean;
   modo: 'google' | 'local' | null;
+  /** Se puede entrar con Google. */
+  google: boolean;
+  /** Se puede entrar en modo local (la demo, solo en este equipo). */
+  local: boolean;
   conSesion: boolean;
 }
 
 export type ResultadoEntrar = { ok: true } | { ok: false; error: string };
+
+export type FormaDeEntrar = 'google' | 'local';
 
 declare global {
   interface Window {
@@ -24,7 +30,7 @@ declare global {
       plataforma: string;
       sesion: {
         estado: () => Promise<EstadoSesionApp>;
-        entrar: () => Promise<ResultadoEntrar>;
+        entrar: (forma: FormaDeEntrar) => Promise<ResultadoEntrar>;
         cancelar: () => Promise<void>;
         salir: () => Promise<void>;
         alCambiar: (escuchar: () => void) => () => void;

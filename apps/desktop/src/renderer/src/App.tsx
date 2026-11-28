@@ -30,7 +30,8 @@ const PAGINAS: Record<Seccion, (props: PropsPagina) => React.ReactNode> = {
 };
 
 /**
- * Sin sesión, la pantalla de entrada. En modo local se entra solo, sin pantalla.
+ * Sin sesión, la pantalla de entrada. Si el servidor solo ofrece el modo local (sin Google
+ * configurado), se entra solo, sin pantalla. Con Google, la pantalla deja elegir.
  */
 export function App() {
   const { data: estado, isLoading, refetch } = useEstadoSesion();
@@ -38,10 +39,10 @@ export function App() {
   const intentado = useRef(false);
 
   useEffect(() => {
-    if (estado?.conectado && estado.modo === 'local' && !estado.conSesion && !intentado.current) {
+    if (estado?.conectado && estado.local && !estado.google && !estado.conSesion && !intentado.current) {
       intentado.current = true;
       setEntrandoSolo(true);
-      void entrar().finally(() => setEntrandoSolo(false));
+      void entrar('local').finally(() => setEntrandoSolo(false));
     }
   }, [estado]);
 

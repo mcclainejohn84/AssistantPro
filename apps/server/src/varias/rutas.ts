@@ -4,7 +4,9 @@ import { editarAjustes, obtenerAjustes } from '../ajustes/servicio';
 import { contextoDe } from '../auth/peticion';
 import { capturar } from '../captura/servicio';
 import type { BaseDeDatos } from '../db/conexion';
+import { ID_PROPIETARIO } from '../db/schema';
 import { restablecerDemo } from '../demo/cargar';
+import { ErrorApi } from '../errores';
 import type { Sincronizador } from '../google/calendario';
 import type { Limite } from '../limites';
 import { validar } from '../validar';
@@ -28,10 +30,15 @@ export const rutasVarias =
       return editarAjustes(db, contextoDe(peticion), datos);
     });
 
-    // Borra los datos de quien lo pide (solo los suyos) y carga los de ejemplo.
+    // Vuelve a cargar los datos de ejemplo de la demo del modo local. Solo la demo: en una cuenta de
+    // Google borraría tus datos de verdad, así que ahí no existe.
     app.post('/demo/restablecer', limite(5), async (peticion) => {
+      const contexto = contextoDe(peticion);
+      if (contexto.usuarioId !== ID_PROPIETARIO) {
+        throw new ErrorApi(404, 'no_encontrado', 'Los datos de ejemplo solo están en el modo local');
+      }
       validar(RestablecerDemoSchema, peticion.body);
-      await restablecerDemo(db, contextoDe(peticion));
+      await restablecerDemo(db, contexto);
       return { estado: 'ok' };
     });
   };

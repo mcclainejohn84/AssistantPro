@@ -61,7 +61,8 @@ const ATAJOS = [
 export function Ajustes({ onCapturar }: PropsPagina) {
   const { data: estadoSesion } = useEstadoSesion();
   const { data: yo } = useYo();
-  const modoGoogle = estadoSesion?.modo === 'google';
+  // Esta sesión es de una cuenta de Google (no la demo del modo local).
+  const cuentaGoogle = !!yo && !yo.local;
   const esAdmin = yo?.usuario.rol === 'admin';
 
   return (
@@ -69,14 +70,14 @@ export function Ajustes({ onCapturar }: PropsPagina) {
       <Cabecera titulo="Ajustes" subtitulo="Tu cuenta, tus equipos, quién tiene acceso y tus preferencias." onCapturar={onCapturar} />
       <div className="grid grid-cols-2 items-start gap-5 px-10">
         <div className="flex flex-col gap-5">
-          <TuCuenta modoGoogle={modoGoogle} />
+          <TuCuenta cuentaGoogle={cuentaGoogle} googleDisponible={!!estadoSesion?.google} />
           <Perfil />
           <TusEquipos />
-          <DatosDemo />
+          {yo?.local && <DatosDemo />}
         </div>
         <div className="flex flex-col gap-5">
-          {modoGoogle && esAdmin && <Invitaciones />}
-          {modoGoogle && esAdmin && <PersonasConAcceso yoId={yo!.usuario.id} />}
+          {cuentaGoogle && esAdmin && <Invitaciones />}
+          {cuentaGoogle && esAdmin && <PersonasConAcceso yoId={yo!.usuario.id} />}
           <Conexion />
           <Tarjeta titulo="Próximamente" icono={<Bot className="size-4" />} retraso={140}>
             <ul className="flex flex-col gap-2.5">
@@ -113,26 +114,29 @@ export function Ajustes({ onCapturar }: PropsPagina) {
 
 // ── Tu cuenta y Google Calendar ──────────────────────────
 
-function TuCuenta({ modoGoogle }: { modoGoogle: boolean }) {
+function TuCuenta({ cuentaGoogle, googleDisponible }: { cuentaGoogle: boolean; googleDisponible: boolean }) {
   const { data: yo } = useYo();
-  const { data: google } = useEstadoGoogle(modoGoogle);
+  const { data: google } = useEstadoGoogle(cuentaGoogle);
+  const modoGoogle = cuentaGoogle;
   const sincronizar = useSincronizarGoogle();
   const desconectar = useDesconectarGoogle();
   const { avisar } = useAvisos();
   const calendario = google ?? yo?.calendario;
 
   const reconectar = async () => {
-    const resultado = await entrar();
+    const resultado = await entrar('google');
     if (!resultado.ok && resultado.error !== 'cancelado') avisar(mensajeDeAcceso(resultado.error), 'error');
   };
 
   return (
     <Tarjeta titulo="Tu cuenta" icono={<User className="size-4" />}>
       <div className="flex items-center gap-4">
-        <Avatar usuario={yo?.usuario} tamano={56} />
+        <Avatar usuario={yo?.local ? { nombre: 'Modo local', email: 'Modo local', fotoUrl: null } : yo?.usuario} tamano={56} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[17px] font-semibold">{yo?.usuario.nombre ?? (modoGoogle ? '' : 'Modo local')}</p>
-          <p className="truncate text-[13.5px] text-tinta-2">{modoGoogle ? yo?.usuario.email : 'Un solo usuario, solo en este equipo'}</p>
+          <p className="truncate text-[13.5px] text-tinta-2">
+            {modoGoogle ? yo?.usuario.email : 'La demo, con datos de ejemplo. Solo en este equipo.'}
+          </p>
         </div>
         {yo && (
           <span
@@ -141,7 +145,7 @@ function TuCuenta({ modoGoogle }: { modoGoogle: boolean }) {
               yo.usuario.rol === 'admin' ? 'bg-acento/15 text-acento' : 'bg-elevado text-tinta-2',
             )}
           >
-            {yo.usuario.rol === 'admin' ? 'Administrador' : 'Usuario'}
+            {yo.local ? 'Demo' : yo.usuario.rol === 'admin' ? 'Administrador' : 'Usuario'}
           </span>
         )}
       </div>
@@ -161,7 +165,9 @@ function TuCuenta({ modoGoogle }: { modoGoogle: boolean }) {
                 )}
               />
               {!modoGoogle
-                ? 'Disponible al configurar el acceso con Google (ver README)'
+                ? googleDisponible
+                  ? 'No está en la demo: cierra sesión y entra con Google'
+                  : 'Disponible al configurar el acceso con Google (ver README)'
                 : calendario?.conectado
                   ? calendario.ultimaSincronizacion
                     ? `Sincronizado ${haceTiempo(calendario.ultimaSincronizacion)}`
@@ -420,7 +426,13 @@ function Conexion() {
           {isError ? 'Sin conexión: arranca el servidor con pnpm dev' : 'Conectado'}
         </dd>
         <dt className="text-tinta-3">Acceso</dt>
-        <dd>{estado?.modo === 'google' ? 'Con Google, solo con invitación' : 'Modo local (sin Google)'}</dd>
+        <dd>
+          {estado?.google
+            ? estado.local
+              ? 'Con Google (solo con invitación) y modo local en este equipo'
+              : 'Con Google, solo con invitación'
+            : 'Modo local (sin Google)'}
+        </dd>
         <dt className="text-tinta-3">Versión del servidor</dt>
         <dd className="cifra">{salud?.version ?? '—'}</dd>
         {info && (
@@ -440,8 +452,8 @@ function DatosDemo() {
   return (
     <Tarjeta titulo="Datos de ejemplo" icono={<RotateCcw className="size-4" />} retraso={120}>
       <p className="text-[13.5px] leading-relaxed text-tinta-2">
-        Carga datos de ejemplo para enseñar cómo funciona: hábitos con seis semanas de historial, tareas, eventos y notas. Solo afecta a tu
-        cuenta: se borrarán tus datos, no los de nadie más.
+        Vuelve a cargar los datos de ejemplo de la demo: hábitos con seis semanas de historial, tareas, eventos y notas. Solo existe en el
+        modo local: tu cuenta de Google no se toca.
       </p>
       <Boton variante="peligro" className="mt-4" onClick={() => setConfirmar(true)}>
         <RotateCcw className="size-4" /> Cargar datos de ejemplo
@@ -449,8 +461,8 @@ function DatosDemo() {
 
       <Modal abierto={confirmar} onCerrar={() => setConfirmar(false)} titulo="¿Cambiar tus datos por los de ejemplo?">
         <p className="text-[14px] leading-relaxed text-tinta-2">
-          Se borrarán todas tus tareas, eventos, hábitos, notas y puntos, y se cargarán los de ejemplo. Los eventos de Google Calendar siguen
-          en Google. No se puede deshacer.
+          Se borrará lo que hayas cambiado en la demo (tareas, eventos, hábitos, notas y puntos) y se cargarán de nuevo los de ejemplo. Tu
+          cuenta de Google no se toca. No se puede deshacer.
         </p>
         <div className="mt-6 flex justify-end gap-2">
           <Boton variante="fantasma" onClick={() => setConfirmar(false)}>

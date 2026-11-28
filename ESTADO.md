@@ -1,10 +1,16 @@
 # Estado del proyecto
 
-Versión actual: 0.3.3 (28 de noviembre de 2026)
+Versión actual: 0.3.4 (28 de noviembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, noticias en español e inglés, notas y un sistema de puntos y niveles.
 
-Desde la 0.3.0 tiene **cuentas de usuario**. Se entra con Google y solo con invitación, cada persona ve solo sus datos y Google Calendar se sincroniza en los dos sentidos. Sin Google configurado, funciona en modo local: un solo usuario, solo en este equipo.
+Desde la 0.3.0 tiene **cuentas de usuario**. Se entra con Google y solo con invitación, cada persona ve solo sus datos y Google Calendar se sincroniza en los dos sentidos.
+
+Desde la 0.3.4, en tu Mac hay **dos formas de entrar**:
+- **Con Google:** tu cuenta de verdad, que empieza vacía.
+- **En modo local:** la demo con datos de ejemplo, sin Google y solo en este equipo.
+
+Sin Google configurado, solo existe el modo local.
 
 Se arranca con `pnpm dev`. Cómo configurar Google e invitar: [README](README.md#entrar-con-google). Qué se protege y cómo: [SEGURIDAD.md](SEGURIDAD.md).
 
@@ -30,6 +36,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 
 - **Entrar con Google** desde la app: se abre el navegador del sistema y la app vuelve sola. En la página de Google, así que tu contraseña nunca pasa por AssistantPro.
 - **Solo con invitación.** El administrador (`ADMIN_EMAIL`) invita desde Ajustes, se copia un mensaje para enviar, y la invitación vale 30 días. También puede quitar y devolver el acceso.
+- **Tu cuenta de Google empieza vacía**, como la de un usuario nuevo, y la **demo** sigue aparte, en el modo local. Se pasa de una a otra cerrando sesión.
 - **Cada usuario solo ve lo suyo**, comprobado por pruebas automáticas en todas las rutas.
 - **Tus equipos:** cada uno con su sesión, guardada cifrada en el Llavero del Mac o en DPAPI de Windows. Se pueden cerrar desde cualquier otro.
 - Protecciones del servidor y de la app descritas en [SEGURIDAD.md](SEGURIDAD.md).
@@ -56,7 +63,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 - API para cuentas, invitaciones, Google Calendar, notas, tareas, eventos, hábitos, temas, noticias, progreso, captura y ajustes (ver README).
 - Cada registro tiene dueño, versión y borrado lógico, y cada cambio se anota en el registro de cambios del usuario: la base de la sincronización entre equipos.
 - Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`. Las bases de datos de la 0.1.x y 0.2.x se actualizan solas.
-- 137 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
+- 155 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
 
 ## Limitaciones conocidas
 
@@ -77,7 +84,11 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 
 ## Siguiente paso
 
-1. "Entrar con Google": el `.env` ya está configurado. Falta probarlo: arrancar `pnpm dev`, entrar con Google, ver tu Google Calendar en la app e invitar a alguien.
+1. Probar la 0.3.4:
+   - Habilitar la API de Google Calendar en Google Cloud, si no lo está.
+   - Entrar con Google: la cuenta empieza vacía; añadir tareas y eventos y ver que llegan a Google Calendar.
+   - Entrar en modo local y ver la demo de siempre.
+   - Invitar a alguien.
 2. Hito 4, la nube. Hace falta:
    - [ ] Cuenta en Oracle Cloud (pide tarjeta para verificar; no cobra si nos quedamos en lo gratuito).
    - [ ] Cuenta en Neon.

@@ -4,7 +4,10 @@ import { z } from 'zod';
 export const ROLES = ['admin', 'usuario'] as const;
 export type Rol = (typeof ROLES)[number];
 
-/** Cómo se entra en este servidor: con Google o, sin Google configurado, en modo local. */
+/**
+ * Modo principal del servidor: 'google' si tiene Google configurado; si no, 'local'.
+ * Con Google, en este mismo equipo también se puede entrar en modo local (ver ConfiguracionAcceso).
+ */
 export const MODOS_ACCESO = ['google', 'local'] as const;
 export type ModoAcceso = (typeof MODOS_ACCESO)[number];
 
@@ -18,7 +21,11 @@ export const CorreoSchema = z
 /** Lo que el servidor cuenta de sí mismo antes de iniciar sesión (ruta pública). */
 export interface ConfiguracionAcceso {
   modo: ModoAcceso;
-  /** Solo con invitación (siempre, en modo Google). */
+  /** Se puede entrar con Google (solo con invitación). */
+  google: boolean;
+  /** Se puede entrar en modo local: la demo con datos de ejemplo, sin Google y solo desde este equipo. */
+  local: boolean;
+  /** Solo con invitación (siempre, con Google). */
   soloInvitacion: boolean;
 }
 
@@ -43,6 +50,8 @@ export interface EstadoCalendarioGoogle {
 export interface Yo {
   usuario: Usuario;
   dispositivoId: string;
+  /** Es la demo del modo local (no una cuenta de Google). */
+  local: boolean;
   calendario: EstadoCalendarioGoogle;
 }
 

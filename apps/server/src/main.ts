@@ -28,9 +28,8 @@ try {
   process.exit(1);
 }
 
-// Los datos de ejemplo son del usuario propietario: el tuyo en modo local, o el del administrador
-// en cuanto entre con Google por primera vez.
-if (config.datosDemo && (await cargarDemoSiHaceFalta(conexion.db, { usuarioId: ID_PROPIETARIO, dispositivoId: null }))) {
+// Los datos de ejemplo son de la demo del modo local. Las cuentas de Google empiezan vacías.
+if (config.entradaLocal && config.datosDemo && (await cargarDemoSiHaceFalta(conexion.db, { usuarioId: ID_PROPIETARIO, dispositivoId: null }))) {
   console.log('Primer arranque: datos de demostración cargados (se pueden restablecer desde Ajustes).');
 }
 
@@ -46,6 +45,7 @@ const google = config.google
 const { app } = construirApp({
   db: conexion.db,
   modo: config.modo,
+  entradaLocal: config.entradaLocal,
   google,
   hostsPermitidos: config.hostsPermitidos,
   sincronizacionPeriodica: true,
@@ -88,6 +88,7 @@ try {
 app.log.info(`Base de datos: ${conexion.descripcion}`);
 app.log.info(
   config.modo === 'google'
-    ? `Acceso con Google (solo con invitación). Administrador: ${config.adminEmail}`
-    : 'Modo local: sin Google configurado, un solo usuario y solo desde este equipo',
+    ? `Acceso con Google (solo con invitación). Administrador: ${config.adminEmail}` +
+        (config.entradaLocal ? '. En este equipo también se puede entrar en modo local (la demo).' : '')
+    : 'Modo local: sin Google configurado, solo la demo y solo desde este equipo',
 );

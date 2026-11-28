@@ -129,12 +129,19 @@ describe('aislamiento entre usuarios', () => {
     expect((await ana.peticion({ method: 'GET', url: `/notas/${ids.nota}` })).json().texto).toBe('Secreto de Ana #privado');
   });
 
-  it('restablecer la demo solo borra los datos de quien lo pide', async () => {
+  it('una cuenta de Google no puede cargar los datos de ejemplo (borrarían sus datos)', async () => {
     const restablecer = await beto.peticion({ method: 'POST', url: '/demo/restablecer', payload: { confirmar: true } });
-    expect(restablecer.statusCode).toBe(200);
-    expect((await beto.peticion({ method: 'GET', url: '/notas' })).json().notas).toHaveLength(10);
+    expect(restablecer.statusCode).toBe(404);
     expect((await ana.peticion({ method: 'GET', url: '/notas' })).json().notas).toHaveLength(2);
     expect((await ana.peticion({ method: 'GET', url: `/notas/${ids.nota}` })).statusCode).toBe(200);
+  });
+
+  it('cargar los datos de ejemplo en la demo local no toca los datos de nadie más', async () => {
+    const restablecer = await entorno.peticion({ method: 'POST', url: '/demo/restablecer', payload: { confirmar: true } });
+    expect(restablecer.statusCode).toBe(200);
+    expect((await entorno.peticion({ method: 'GET', url: '/notas' })).json().notas).toHaveLength(10);
+    expect((await ana.peticion({ method: 'GET', url: '/notas' })).json().notas).toHaveLength(2);
+    expect((await beto.peticion({ method: 'GET', url: '/notas' })).json().notas).toHaveLength(0);
   });
 
   it('el registro de cambios de cada uno solo tiene lo suyo', async () => {

@@ -7,7 +7,7 @@ export interface RutaPublicada {
   descripcion: string;
   /** Pide sesión iniciada (cabecera Authorization). */
   conToken: boolean;
-  /** Solo existe en ese modo de acceso. */
+  /** Solo existe con esa forma de entrar. */
   modo?: 'google' | 'local';
   /** Solo para administradores. */
   admin?: boolean;
@@ -20,7 +20,7 @@ export const RUTAS: RutaPublicada[] = [
   { metodo: 'POST', ruta: '/auth/google/iniciar', descripcion: 'Empieza el inicio de sesión con Google desde la app', conToken: false, modo: 'google' },
   { metodo: 'GET', ruta: '/auth/google/callback', descripcion: 'Vuelta de Google tras iniciar sesión', conToken: false, modo: 'google' },
   { metodo: 'POST', ruta: '/auth/google/canjear', descripcion: 'Cambia el código de un solo uso por la sesión', conToken: false, modo: 'google' },
-  { metodo: 'POST', ruta: '/auth/local', descripcion: 'Sesión en modo local (sin Google; solo desde este equipo)', conToken: false, modo: 'local' },
+  { metodo: 'POST', ruta: '/auth/local', descripcion: 'Sesión en modo local: la demo (sin Google; solo desde este equipo)', conToken: false, modo: 'local' },
   { metodo: 'GET', ruta: '/auth/yo', descripcion: 'Tu usuario y el estado de Google Calendar', conToken: true },
   { metodo: 'POST', ruta: '/auth/salir', descripcion: 'Cierra la sesión de este equipo', conToken: true },
   { metodo: 'GET', ruta: '/auth/sesiones', descripcion: 'Equipos con tu sesión abierta', conToken: true },
@@ -63,15 +63,15 @@ export const RUTAS: RutaPublicada[] = [
   { metodo: 'POST', ruta: '/captura', descripcion: 'Captura rápida: interpreta una frase y crea lo que corresponda', conToken: true },
   { metodo: 'GET', ruta: '/ajustes', descripcion: 'Ajustes (nombre)', conToken: true },
   { metodo: 'PATCH', ruta: '/ajustes', descripcion: 'Cambia los ajustes', conToken: true },
-  { metodo: 'POST', ruta: '/demo/restablecer', descripcion: 'Borra tus datos y vuelve a cargar los de demostración', conToken: true },
+  { metodo: 'POST', ruta: '/demo/restablecer', descripcion: 'Vuelve a cargar los datos de ejemplo de la demo (solo en modo local)', conToken: true },
   { metodo: 'GET', ruta: '/cambios', descripcion: 'Cambios posteriores a una secuencia, para sincronizar (?desde=, ?limite=)', conToken: true },
 ];
 
 /** Página de inicio: HTML para el navegador y JSON para los programas. No pide token. */
 export const rutaInicio =
-  (version: string, modo: 'google' | 'local'): FastifyPluginAsync =>
+  (version: string, modo: 'google' | 'local', entradas: Entradas = { google: modo === 'google', local: modo === 'local' }): FastifyPluginAsync =>
   async (app) => {
-    const rutas = rutasDelModo(modo);
+    const rutas = rutasDelModo(entradas);
     app.get('/', async (peticion, respuesta) => {
       if (peticion.headers.accept?.includes('text/html')) {
         return respuesta.type('text/html; charset=utf-8').send(paginaDeInicio(version, rutas));
@@ -80,9 +80,15 @@ export const rutaInicio =
     });
   };
 
-/** Las rutas que existen con este modo de acceso. */
-export function rutasDelModo(modo: 'google' | 'local'): RutaPublicada[] {
-  return RUTAS.filter((ruta) => !ruta.modo || ruta.modo === modo);
+/** Formas de entrar que ofrece el servidor. */
+export interface Entradas {
+  google: boolean;
+  local: boolean;
+}
+
+/** Las rutas que existen con estas formas de entrar. */
+export function rutasDelModo(entradas: Entradas): RutaPublicada[] {
+  return RUTAS.filter((ruta) => !ruta.modo || entradas[ruta.modo]);
 }
 
 const ESTILO = `<style>

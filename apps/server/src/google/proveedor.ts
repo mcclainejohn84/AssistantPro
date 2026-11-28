@@ -67,12 +67,16 @@ export interface PaginaEventos {
   nextSyncToken?: string;
 }
 
-/** Error de una llamada a Google, con su código HTTP y, si lo hay, el de OAuth (p. ej. invalid_grant). */
+/**
+ * Error de una llamada a Google, con su código HTTP, el de OAuth o el estado de la API (p. ej.
+ * invalid_grant, PERMISSION_DENIED) y, si Google lo da, el motivo concreto (p. ej. SERVICE_DISABLED).
+ */
 export class ErrorGoogle extends Error {
   constructor(
     message: string,
     readonly estado: number,
     readonly codigo?: string,
+    readonly motivo?: string,
   ) {
     super(message);
     this.name = 'ErrorGoogle';
@@ -117,15 +121,31 @@ export function crearProveedorGoogle({ clientId, clientSecret, fetch: hacerFetch
       throw new ErrorGoogle('No se pudo conectar con Google', 0);
     }
     if (!respuesta.ok) {
-      // Solo se guarda el código de error de Google; nunca el cuerpo completo (podría llevar datos).
+      // Solo se guardan los códigos de error de Google; nunca el cuerpo ni el mensaje (podrían llevar datos).
       let codigo: string | undefined;
+      let motivo: string | undefined;
       try {
-        const cuerpo = (await respuesta.json()) as { error?: string | { status?: string } };
-        codigo = typeof cuerpo.error === 'string' ? cuerpo.error : cuerpo.error?.status;
+        const cuerpo = (await respuesta.json()) as {
+          error?: string | { status?: string; errors?: { reason?: string }[]; details?: { reason?: string }[] };
+        };
+        if (typeof cuerpo.error === 'string') {
+          codigo = cuerpo.error;
+        } else if (cuerpo.error) {
+          codigo = cuerpo.error.status;
+          motivo = cuerpo.error.details?.find((detalle) => detalle.reason)?.reason ?? cuerpo.error.errors?.[0]?.reason;
+        }
       } catch {
         // Cuerpo vacío o no JSON.
       }
-      throw new ErrorGoogle(`Google respondió ${respuesta.status}${codigo ? ` (${codigo})` : ''}`, respuesta.status, codigo);
+      const comoCodigo = (texto: string | undefined) => (texto && /^[A-Za-z_]{1,64}$/.test(texto) ? texto : undefined);
+      codigo = comoCodigo(codigo);
+      motivo = comoCodigo(motivo);
+      throw new ErrorGoogle(
+        `Google respondió ${respuesta.status}${codigo ? ` (${codigo})` : ''}`,
+        respuesta.status,
+        codigo,
+        motivo,
+      );
     }
     return respuesta;
   }

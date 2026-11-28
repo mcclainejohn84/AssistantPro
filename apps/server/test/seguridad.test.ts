@@ -22,12 +22,15 @@ describe('modo local (sin Google configurado)', () => {
   it('da una sesión del único usuario desde la app en este equipo', async () => {
     expect((await entorno.app.inject({ method: 'GET', url: '/auth/configuracion' })).json()).toEqual({
       modo: 'local',
+      google: false,
+      local: true,
       soloInvitacion: false,
     });
     const respuesta = await entrar();
     expect(respuesta.statusCode).toBe(200);
     const { token, usuario } = respuesta.json();
-    expect(usuario.rol).toBe('admin');
+    // La demo local no administra nada: invitar es cosa de la cuenta de Google.
+    expect(usuario.rol).toBe('usuario');
     const notas = await entorno.conToken(token)({ method: 'GET', url: '/notas' });
     expect(notas.statusCode).toBe(200);
   });

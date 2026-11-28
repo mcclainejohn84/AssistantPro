@@ -25,9 +25,14 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` arranca a la vez el servidor y la app de escritorio, y la ventana de AssistantPro se abre sola en unos segundos. La primera vez se descarga Electron solo (unos 100 MB) y el servidor carga datos de ejemplo: seis semanas de hábitos, tareas, eventos y notas para que todo se vea vivo. Se pueden volver a cargar desde **Ajustes → Datos de ejemplo**.
+`pnpm dev` arranca a la vez el servidor y la app de escritorio, y la ventana de AssistantPro se abre sola en unos segundos. La primera vez se descarga Electron solo (unos 100 MB) y el servidor carga la **demo**: seis semanas de hábitos, tareas, eventos y notas de ejemplo para que todo se vea vivo. Se pueden volver a cargar desde **Ajustes → Datos de ejemplo**.
 
-Sin configurar nada, AssistantPro funciona en **modo local**: un solo usuario, solo en este equipo, y la app entra sola. Para entrar con tu cuenta de Google, sincronizar Google Calendar e invitar a otras personas, sigue [Entrar con Google](#entrar-con-google).
+Hay dos formas de entrar:
+
+- **Modo local:** la demo, con los datos de ejemplo, sin Google y solo en este equipo. Sin configurar nada es la única, y la app entra sola.
+- **Con Google:** tu cuenta de verdad. Empieza vacía, como la de cualquier usuario nuevo, y se sincroniza con tu Google Calendar. Desde ella se invita a otras personas. Para activarla, sigue [Entrar con Google](#entrar-con-google).
+
+Con Google configurado, la pantalla de entrada ofrece las dos en este equipo: **Entrar con Google** y **Entrar en modo local**. Para pasar de una a otra, cierra sesión (abajo en la barra lateral). Son cuentas separadas: lo que haces en una no aparece en la otra.
 
 Cuando una versión nueva trae dependencias nuevas, `pnpm dev` las instala solo antes de arrancar.
 
@@ -90,7 +95,7 @@ Arranca con `pnpm dev` y pulsa **Entrar con Google**. Se abre tu navegador; elig
 
 Como la app no ha pasado la verificación de Google, verás el aviso **"Google no ha verificado esta aplicación"**. Es normal en una app personal: pulsa **Configuración avanzada → Ir a AssistantPro**. Google permite así hasta 100 usuarios.
 
-Al entrar como administrador te quedas con los datos que ya tenías en el modo local, y tu Google Calendar empieza a sincronizarse.
+Como administrador entras con una cuenta nueva y vacía, y tu Google Calendar empieza a sincronizarse. La demo sigue en el modo local, tal y como estaba.
 
 ### Invitar a alguien
 
@@ -104,25 +109,26 @@ Mientras el servidor esté en tu Mac, los demás solo pueden entrar desde tu Mac
 
 ## Configuración
 
-Sin `.env`, el servidor usa una base de datos local (PGlite, un Postgres que corre dentro del propio servidor) en `apps/server/.datos-dev`, el puerto 3050 y el modo local. La app lee la misma configuración, así que no hay que tocar nada.
+Sin `.env`, el servidor usa una base de datos local (PGlite, un Postgres que corre dentro del propio servidor) en `apps/server/.datos-dev`, el puerto 3050 y solo el modo local. La app lee la misma configuración, así que no hay que tocar nada.
 
 Para cambiarla, copia `apps/server/.env.example` como `apps/server/.env`:
 
 | Variable | Para qué sirve |
 | --- | --- |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Entrar con Google (si faltan, modo local) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Entrar con Google (si faltan, solo el modo local) |
+| `ENTRADA_LOCAL` | `no` para quitar el modo local (la demo) cuando hay Google. Fuera de este equipo y en producción no existe nunca |
 | `ADMIN_EMAIL` | Tu correo de Google: el administrador, que puede invitar |
 | `URL_PUBLICA` | Dirección del servidor para la vuelta de Google (en el Mac no hace falta) |
 | `CLAVE_CIFRADO` | Clave para cifrar los tokens de Google; en el Mac se crea sola, en la nube es obligatoria |
 | `PUERTO` | Puerto del servidor (3050 por defecto) |
 | `DATABASE_URL` | Base de datos de Neon; si falta, se usa la local |
-| `DATOS_DEMO` | `no` para no cargar los datos de ejemplo en el primer arranque |
+| `DATOS_DEMO` | `no` para no cargar los datos de ejemplo de la demo en el primer arranque |
 
 ## La API
 
 El servidor escucha en <http://127.0.0.1:3050>: ábrelo en el navegador para ver la versión y todas las rutas. Todas, salvo `/`, `/salud` y las de entrar, piden una sesión: la cabecera `Authorization: Bearer <token>`.
 
-En modo local puedes pedir una sesión desde la Terminal:
+Con el modo local puedes pedir una sesión de la demo desde la Terminal:
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:3050/auth/local -H 'x-assistantpro: 1' \
@@ -151,7 +157,7 @@ curl "localhost:3050/tareas?vista=hoy" -H "Authorization: Bearer $TOKEN"
 | `/intereses`, `GET /noticias` | Temas que te interesan y sus noticias (`?idioma=es\|en`, `?interes=`) |
 | `GET /progreso` | Nivel, puntos, racha, logros y actividad |
 | `POST /captura` | Interpreta una frase y crea lo que corresponda |
-| `/ajustes`, `POST /demo/restablecer` | Tu nombre y cargar los datos de ejemplo (solo los tuyos) |
+| `/ajustes`, `POST /demo/restablecer` | Tu nombre, y volver a cargar los datos de ejemplo (solo en la demo del modo local) |
 | `GET /cambios` | Cambios posteriores a una secuencia, para sincronizar |
 
 Si envías `version` al editar o borrar y el registro ha cambiado entretanto, el servidor responde `409 conflicto_de_version` con la versión actual. Los errores siempre llegan como `{ "error": { "codigo", "mensaje", "detalles" } }`.
@@ -179,11 +185,13 @@ pnpm version:nueva 0.3.0   # cambia la versión de todos los paquetes
 | `ruta_no_encontrada` | Esa dirección no existe. Abre `/` para ver las rutas disponibles |
 | `no_autorizado` | Falta la sesión o ha caducado. En la app, vuelve a entrar; en la Terminal, pide un token (ver "La API") |
 | "Esta cuenta de Google no tiene invitación" | Entra con el correo de `ADMIN_EMAIL` o pide una invitación para ese correo exacto |
+| Google Calendar dice "La API de Google Calendar no está habilitada" (antes, `403 (PERMISSION_DENIED)`) | En Google Cloud, **APIs y servicios → Biblioteca → Google Calendar API → Habilitar**. Espera un minuto y pulsa **Sincronizar** |
+| No veo mis datos de antes en la cuenta de Google | Están en la demo: cierra sesión y pulsa **Entrar en modo local**. La cuenta de Google empieza vacía a propósito |
 | Google dice `redirect_uri_mismatch` | La URI de redireccionamiento del cliente de Google tiene que ser exactamente `http://127.0.0.1:3050/auth/google/callback` (con el puerto que uses) |
 | "Google no ha verificado esta aplicación" | Es normal en una app personal: **Configuración avanzada → Ir a AssistantPro** |
 | El calendario dice "Sin permiso para tu calendario" | Al entrar no marcaste el acceso al calendario. Pulsa **Conectar** en Ajustes o en el Calendario y acéptalo |
 | No se puede arrancar: "Falta ADMIN_EMAIL" | Con Google configurado hace falta tu correo de administrador en `apps/server/.env` |
-| Has puesto Google en el `.env` y la app sigue entrando sola, sin "Entrar con Google" | Para `pnpm dev` (Ctrl+C) y vuelve a arrancarlo: el `.env` solo se lee al arrancar. Desde la 0.3.3, al arrancar con Google la app vuelve sola a la pantalla de entrada |
+| Has puesto Google en el `.env` y la app sigue entrando sola, sin "Entrar con Google" | Para `pnpm dev` (Ctrl+C) y vuelve a arrancarlo: el `.env` solo se lee al arrancar. Con Google, la app ya no entra sola: muestra las dos formas de entrar. Si sigues dentro, pulsa **Cerrar sesión** abajo en la barra lateral |
 | `pnpm test` dice "Control de secretos: hay algo que no puede ir a Git" | Un `.env` o un secreto ha acabado en un archivo que se subiría. Sácalo de ahí (los secretos van solo en `apps/server/.env`) |
 
 ## Estructura

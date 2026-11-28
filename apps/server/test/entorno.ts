@@ -21,6 +21,8 @@ const sinConexion: Descargar = async () => {
 interface OpcionesEntorno {
   descargar?: Descargar;
   modo?: 'google' | 'local';
+  /** Con Google, permitir también la entrada local (como en el Mac con Google configurado). */
+  entradaLocal?: boolean;
   hostsPermitidos?: string[] | null;
   /** Límites reales de peticiones (por defecto se multiplican para poder repetir flujos). */
   limitesReales?: boolean;
@@ -33,6 +35,7 @@ interface OpcionesEntorno {
 export async function crearEntorno({
   descargar = sinConexion,
   modo = 'google',
+  entradaLocal = modo === 'local',
   hostsPermitidos = null,
   limitesReales = false,
 }: OpcionesEntorno = {}) {
@@ -45,6 +48,7 @@ export async function crearEntorno({
   const construida = construirApp({
     db: conexion.db,
     modo,
+    entradaLocal,
     google:
       modo === 'google'
         ? { proveedor: google.proveedor, cifrador: crearCifrador(generarClave()), adminEmail: ADMIN, urlPublica: URL_PUBLICA }

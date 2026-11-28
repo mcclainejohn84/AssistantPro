@@ -3,7 +3,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import type { ModoAcceso } from '@asistente/shared';
 import paquete from '../package.json' with { type: 'json' };
 import { exigirSesion } from './auth/peticion';
-import { cerrarSesionesDeOtroModo } from './auth/sesiones';
+import { cerrarSesionesSinEntrada } from './auth/sesiones';
 import { rutasAccesoPrivadas, rutasAccesoPublicas } from './auth/rutas';
 import { rutasCambios } from './cambios/rutas';
 import type { Cifrador } from './cifrado';
@@ -32,6 +32,11 @@ const CABECERAS_DE_PROXY = ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-
 export interface OpcionesApp {
   db: BaseDeDatos;
   modo: ModoAcceso;
+  /**
+   * Se puede entrar en modo local (la demo, sin Google, solo desde este equipo). Por defecto, solo
+   * en modo local; con Google, el servidor lo activa si escucha solo en este equipo (ver config.ts).
+   */
+  entradaLocal?: boolean;
   /** Solo en modo Google. */
   google?: {
     proveedor: ProveedorGoogle;
@@ -63,6 +68,7 @@ export interface AppConstruida {
 export function construirApp({
   db,
   modo,
+  entradaLocal = modo === 'local',
   google,
   hostsPermitidos,
   limitePeticiones = 600,
@@ -72,6 +78,8 @@ export function construirApp({
   noticias = crearServicioNoticias(),
 }: OpcionesApp): AppConstruida {
   if (modo === 'google' && !google) throw new Error('El modo Google necesita su configuración');
+  if (modo === 'local' && !entradaLocal) throw new Error('Sin Google, la entrada local es la única forma de entrar');
+  const entradas = { google: modo === 'google', local: entradaLocal };
   const limite = crearLimite(multiplicadorLimites);
 
   const app = Fastify({
@@ -98,14 +106,14 @@ export function construirApp({
           log: app.log,
         })
       : null;
-  // Al cambiar de modo (local ↔ Google), las sesiones del otro modo dejan de valer.
+  // Las sesiones de una forma de entrar que este servidor ya no ofrece dejan de valer.
   app.addHook('onReady', async () => {
-    const cerradas = await cerrarSesionesDeOtroModo(db, modo);
+    const cerradas = await cerrarSesionesSinEntrada(db, entradas);
     if (cerradas > 0) {
       app.log.info(
-        modo === 'google'
-          ? `Cerradas ${cerradas} sesiones del modo local: en la app, entra con Google.`
-          : `Cerradas ${cerradas} sesiones de otros usuarios: en modo local solo entra el propietario.`,
+        entradas.local
+          ? `Cerradas ${cerradas} sesiones de cuentas de Google: sin Google configurado solo se entra en modo local.`
+          : `Cerradas ${cerradas} sesiones del modo local: en este servidor solo se entra con Google.`,
       );
     }
   });
@@ -149,12 +157,12 @@ export function construirApp({
     });
   }
 
-  // El modo local confía en "viene de 127.0.0.1". Detrás de un proxy inverso eso sería falso (todo
-  // llegaría desde el proxy), así que en modo local se rechaza cualquier petición reenviada por uno.
-  if (modo === 'local') {
+  // La entrada local confía en "viene de 127.0.0.1". Detrás de un proxy inverso eso sería falso (todo
+  // llegaría desde el proxy), así que con entrada local se rechaza cualquier petición reenviada por uno.
+  if (entradaLocal) {
     app.addHook('onRequest', async (peticion) => {
       if (CABECERAS_DE_PROXY.some((cabecera) => peticion.headers[cabecera] !== undefined)) {
-        throw new ErrorApi(403, 'proxy_no_permitido', 'El modo local no se puede usar detrás de un proxy. Configura el acceso con Google.');
+        throw new ErrorApi(403, 'proxy_no_permitido', 'La entrada local no se puede usar detrás de un proxy. Configura el acceso con Google y pon ENTRADA_LOCAL=no.');
       }
     });
   }
@@ -183,8 +191,8 @@ export function construirApp({
 
   // Públicas: estado del servidor, página de inicio e inicio de sesión.
   app.get('/salud', async () => ({ estado: 'ok', version: paquete.version }));
-  void app.register(rutaInicio(paquete.version, modo));
-  void app.register(rutasAccesoPublicas({ db, modo, acceso, limite }));
+  void app.register(rutaInicio(paquete.version, modo, entradas));
+  void app.register(rutasAccesoPublicas({ db, modo, entradas, acceso, limite }));
 
   // Todo lo demás exige una sesión válida, y cada consulta se limita a los datos de quien la tiene.
   void app.register(async (privado) => {

@@ -27,9 +27,9 @@ import type {
 const marcaDeTiempo = (nombre: string) => timestamp(nombre, { withTimezone: true, mode: 'date' });
 
 /**
- * Usuario que existía antes de las cuentas (0.2.x) y dueño de los datos de este equipo.
- * La migración 0002 le asigna los datos que ya había; en modo local es el único usuario, y en
- * modo Google lo reclama el administrador (ADMIN_EMAIL) la primera vez que entra.
+ * El usuario del modo local: la demo, con los datos de ejemplo, solo en este equipo.
+ * La migración 0002 le asignó los datos que ya había (0.2.x). Nunca tiene cuenta de Google: el
+ * administrador (ADMIN_EMAIL) entra con una cuenta propia y vacía (desde la 0.3.4, migración 0003).
  */
 export const ID_PROPIETARIO = '00000000-0000-4000-8000-000000000001';
 export const EMAIL_PROPIETARIO = 'propietario@local';

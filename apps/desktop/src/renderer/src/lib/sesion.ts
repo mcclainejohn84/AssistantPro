@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EstadoSesionApp, ResultadoEntrar } from '@/global';
+import type { EstadoSesionApp, FormaDeEntrar, ResultadoEntrar } from '@/global';
 import { llamar } from './api';
 
 /**
@@ -23,17 +23,23 @@ export function useEstadoSesion() {
     queryKey: ['sesion'],
     queryFn: async (): Promise<EstadoSesionApp> => {
       if (window.asistente) return window.asistente.sesion.estado();
-      const { modo } = await llamar<{ modo: 'google' | 'local' }>('GET', '/auth/configuracion');
-      return { conectado: true, modo, conSesion: true };
+      const configuracion = await llamar<{ modo: 'google' | 'local'; google?: boolean; local?: boolean }>('GET', '/auth/configuracion');
+      return {
+        conectado: true,
+        modo: configuracion.modo,
+        google: configuracion.google ?? configuracion.modo === 'google',
+        local: configuracion.local ?? configuracion.modo === 'local',
+        conSesion: true,
+      };
     },
     staleTime: Infinity,
     retry: false,
   });
 }
 
-export async function entrar(): Promise<ResultadoEntrar> {
+export async function entrar(forma: FormaDeEntrar): Promise<ResultadoEntrar> {
   if (!window.asistente) return { ok: true };
-  return window.asistente.sesion.entrar();
+  return window.asistente.sesion.entrar(forma);
 }
 
 export async function cancelarEntrada(): Promise<void> {
@@ -62,6 +68,8 @@ export function mensajeDeAcceso(codigo: string): string {
       return 'No se puede conectar con el servidor. Comprueba que está arrancado (pnpm dev).';
     case 'sin_navegador':
       return 'No se ha podido abrir el navegador para entrar con Google. Comprueba que tienes uno predeterminado.';
+    case 'no_disponible':
+      return 'Esa forma de entrar no está disponible en este servidor.';
     case 'demasiadas_peticiones':
       return 'Demasiados intentos seguidos. Espera un minuto y vuelve a intentarlo.';
     default:

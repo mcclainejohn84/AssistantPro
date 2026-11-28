@@ -55,8 +55,8 @@ export function BarraLateral({ seccion, onIr }: { seccion: Seccion; onIr: (secci
   const { data: salud, isError: sinServidor } = useSalud();
   const { data: yo } = useYo();
   const { data: ajustes } = useAjustes();
-  // En modo local no hay cuenta de Google: se usa el nombre de las preferencias.
-  const esLocal = yo?.usuario.email === 'propietario@local';
+  // En la demo del modo local no hay cuenta de Google: se usa el nombre de las preferencias.
+  const esLocal = !!yo?.local;
   const nombre = yo?.usuario.nombre ?? (esLocal ? ajustes?.nombre || 'Modo local' : yo?.usuario.email) ?? 'Tu cuenta';
   const usuarioVisible = yo ? { ...yo.usuario, nombre, email: esLocal ? nombre : yo.usuario.email } : undefined;
   const { avisar } = useAvisos();
@@ -166,7 +166,7 @@ export function BarraLateral({ seccion, onIr }: { seccion: Seccion; onIr: (secci
                 title={sinServidor ? 'Sin conexión con el servidor' : `Servidor ${salud?.version ?? ''}`}
               >
                 <span className={unir('size-1.5 rounded-full', sinServidor ? 'bg-peligro' : salud ? 'bg-verde' : 'bg-tinta-3')} />
-                {sinServidor ? 'Sin conexión' : salud ? `v${salud.version}` : 'Conectando…'}
+                {sinServidor ? 'Sin conexión' : salud ? `${esLocal ? 'Demo · ' : ''}v${salud.version}` : 'Conectando…'}
               </span>
             </span>
             <Settings className={unir('size-[17px] shrink-0', seccion === 'ajustes' ? 'text-acento' : 'text-tinta-3')} />

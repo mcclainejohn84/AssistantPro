@@ -25,6 +25,27 @@ const MAX_ENVIOS = 100;
 const LARGO_TITULO = 200;
 const LARGO_TEXTO = 5000;
 
+/** Motivos de Google que piden volver a dar el permiso del calendario. */
+const MOTIVOS_SIN_PERMISO = new Set(['ACCESS_TOKEN_SCOPE_INSUFFICIENT', 'insufficientPermissions']);
+
+/** Lo que se le dice al usuario cuando falla la sincronización: qué pasa y qué hacer. */
+export function mensajeDeErrorGoogle(error: unknown): string {
+  if (!(error instanceof ErrorGoogle)) return 'Error al sincronizar con Google Calendar. Se reintentará en unos minutos.';
+  const motivo = error.motivo ?? '';
+  if (motivo === 'SERVICE_DISABLED' || motivo === 'accessNotConfigured') {
+    return 'La API de Google Calendar no está habilitada en tu proyecto de Google Cloud. Habilítala en APIs y servicios → Biblioteca → Google Calendar API, espera un minuto y vuelve a sincronizar.';
+  }
+  if (MOTIVOS_SIN_PERMISO.has(motivo)) {
+    return 'Google no ha dado permiso para tu calendario. Vuelve a conectar Google Calendar y marca el acceso al calendario.';
+  }
+  if (error.estado === 429 || /rateLimitExceeded|RATE_LIMIT_EXCEEDED|quotaExceeded/.test(motivo)) {
+    return 'Google ha limitado las peticiones por un rato. Se reintentará en unos minutos.';
+  }
+  if (error.estado === 0) return 'No se pudo conectar con Google. Comprueba la conexión a internet.';
+  if (error.estado >= 500) return 'Google Calendar no responde ahora mismo. Se reintentará en unos minutos.';
+  return `${error.message}. Se reintentará en unos minutos.`;
+}
+
 /** ¿El usuario tiene Google Calendar conectado y con permiso? Se consulta al guardar un evento. */
 export async function calendarioConectado(db: BaseDeDatos | Transaccion, usuarioId: string): Promise<boolean> {
   const [fila] = await db
@@ -355,9 +376,16 @@ export function crearSincronizador({
         .where(eq(cuentasGoogle.usuarioId, usuarioId));
     } catch (error) {
       if (error instanceof SinConexionGoogle) return;
-      const mensaje = error instanceof ErrorGoogle ? error.message : 'Error al sincronizar con Google Calendar';
-      log?.warn({ usuarioId, error: mensaje }, 'Fallo al sincronizar con Google Calendar');
-      await db.update(cuentasGoogle).set({ ultimoError: mensaje }).where(eq(cuentasGoogle.usuarioId, usuarioId));
+      const mensaje = mensajeDeErrorGoogle(error);
+      const sinPermiso = error instanceof ErrorGoogle && MOTIVOS_SIN_PERMISO.has(error.motivo ?? '');
+      log?.warn(
+        { usuarioId, estado: error instanceof ErrorGoogle ? error.estado : null, motivo: error instanceof ErrorGoogle ? error.motivo : null },
+        'Fallo al sincronizar con Google Calendar',
+      );
+      await db
+        .update(cuentasGoogle)
+        .set({ ultimoError: mensaje, ...(sinPermiso && { necesitaReconectar: true }) })
+        .where(eq(cuentasGoogle.usuarioId, usuarioId));
       throw error;
     }
   }
