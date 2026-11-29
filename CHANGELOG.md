@@ -2,6 +2,26 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.8] - 2026-11-29
+
+### Añadido
+- **El equipo te recuerda.** Al entrar con Google, este equipo guarda (cifrada en el Llavero) una clave para volver. Al cerrar sesión, la pantalla de entrada enseña **«Continuar como…»** con tu foto y tu correo, y entras con un clic, sin pasar por Google.
+  - Puede recordar varias cuentas.
+  - La clave cambia cada vez que se usa.
+  - Se olvida a los 90 días sin usar el equipo.
+- **Olvidar un equipo:**
+  - con la ✕ junto a la cuenta en la pantalla de entrada;
+  - con **Salir y olvidar este equipo** en Ajustes → Tus equipos;
+  - cerrándolo desde otro equipo.
+- Tus equipos enseña también los equipos con la sesión cerrada que te recuerdan («Sesión cerrada, te recuerda»), con el botón **Olvidar**.
+- Rutas `POST /auth/equipo` y `POST /auth/equipo/olvidar`. `POST /auth/salir` admite `{ "olvidar": true }`.
+- Migración `0007`: sesión abierta o cerrada y la clave para recordar el equipo, en `dispositivos`.
+- 9 pruebas nuevas (178 en total), entre ellas la rotación de la clave, el olvido y el aislamiento entre usuarios.
+
+### Cambiado
+- Al entrar con Google ya no se enseña cada vez la pantalla de permisos (ni el aviso de app no verificada que va con ella). Solo al volver a conectar el calendario.
+- Cerrar sesión cierra la sesión del todo (el token deja de valer), pero el equipo sigue recordando la cuenta.
+
 ## [0.3.7] - 2026-11-29
 
 ### Corregido

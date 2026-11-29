@@ -86,8 +86,14 @@ describe('cliente de Google', () => {
       code_challenge: 'cc',
       code_challenge_method: 'S256',
       access_type: 'offline',
+      // Al entrar no se fuerza otra vez la pantalla de permisos: solo para reconectar el calendario.
+      prompt: 'select_account',
     });
     expect(url.searchParams.get('scope')).toContain(ALCANCE_CALENDARIO);
+    const conPermisos = new URL(
+      google.urlAutorizacion({ state: 'st', nonce: 'no', codeChallenge: 'cc', redirectUri: 'http://127.0.0.1:3050/auth/google/callback', permisos: true }),
+    );
+    expect(conPermisos.searchParams.get('prompt')).toBe('consent select_account');
   });
 
   it('canjea el código enviando el verificador PKCE y no sigue redirecciones', async () => {

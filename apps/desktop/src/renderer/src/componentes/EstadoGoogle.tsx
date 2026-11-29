@@ -21,7 +21,7 @@ export function EstadoGoogle() {
     return (
       <button
         onClick={() =>
-          void entrar('google').then((resultado) => {
+          void entrar('google', { permisos: true }).then((resultado) => {
             if (!resultado.ok && resultado.error !== 'cancelado') avisar(mensajeDeAcceso(resultado.error), 'error');
           })
         }

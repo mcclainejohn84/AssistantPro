@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fechaLocal, sumarDias } from '@asistente/shared';
 import { crearEntorno, type Entorno } from './entorno';
+import { identidad } from './google-falso';
 
 /**
  * Lo más importante de las cuentas: nadie puede ver ni tocar los datos de otro, ni siquiera
@@ -161,6 +162,23 @@ describe('aislamiento entre usuarios', () => {
     expect((await entorno.peticion({ method: 'GET', url: '/notas' })).json().notas).toHaveLength(10);
     expect((await ana.peticion({ method: 'GET', url: '/notas' })).json().notas).toHaveLength(2);
     expect((await beto.peticion({ method: 'GET', url: '/notas' })).json().notas).toHaveLength(0);
+  });
+
+  it('Beto no puede cerrar ni olvidar los equipos de Ana, y la clave de Ana solo da la sesión de Ana', async () => {
+    const enMac = await entorno.entrarConGoogle(identidad('ana@ejemplo.com', 'sub-ana@ejemplo.com'));
+    const macId = (await enMac.peticion!({ method: 'GET', url: '/auth/yo' })).json().dispositivoId;
+    await enMac.peticion!({ method: 'POST', url: '/auth/salir' });
+    expect((await beto.peticion({ method: 'DELETE', url: `/auth/sesiones/${macId}` })).statusCode).toBe(404);
+    const equiposBeto = (await beto.peticion({ method: 'GET', url: '/auth/sesiones' })).json().sesiones;
+    expect(equiposBeto.map((equipo: { id: string }) => equipo.id)).not.toContain(macId);
+
+    const vuelta = await entorno.app.inject({
+      method: 'POST',
+      url: '/auth/equipo',
+      payload: { recordatorio: enMac.recordatorio, dispositivo: 'Mac', plataforma: 'mac' },
+    });
+    expect(vuelta.statusCode).toBe(200);
+    expect(vuelta.json().usuario.email).toBe('ana@ejemplo.com');
   });
 
   it('el registro de cambios de cada uno solo tiene lo suyo', async () => {

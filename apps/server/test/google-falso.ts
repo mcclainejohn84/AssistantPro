@@ -45,9 +45,9 @@ export function crearGoogleFalso() {
 
   const proveedor: ProveedorGoogle = {
     proyecto: '123456789',
-    urlAutorizacion({ state, nonce, codeChallenge, redirectUri }) {
+    urlAutorizacion({ state, nonce, codeChallenge, redirectUri, permisos }) {
       peticiones.set(state, { nonce, desafio: codeChallenge });
-      return `https://accounts.google.test/auth?${new URLSearchParams({ state, redirect_uri: redirectUri }).toString()}`;
+      return `https://accounts.google.test/auth?${new URLSearchParams({ state, redirect_uri: redirectUri, permisos: String(!!permisos) }).toString()}`;
     },
 
     async canjearCodigo({ code, codeVerifier }) {

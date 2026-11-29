@@ -50,6 +50,13 @@
       "when": 1795944011487,
       "tag": "0006_sin_consultas_antiguas",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795968457897,
+      "tag": "0007_recordar_equipo",
+      "breakpoints": true
     }
   ]
 }

@@ -102,11 +102,12 @@ export async function crearEntorno({
         payload: { solicitudId, codigo: datos.codigo ?? codigo, verificador: datos.verificador ?? verificador },
       });
     let token: string | null = null;
+    let recordatorio: string | null = null;
     if (codigo) {
       const respuesta = await canjear();
-      if (respuesta.statusCode === 200) token = respuesta.json().token;
+      if (respuesta.statusCode === 200) ({ token, recordatorio } = respuesta.json());
     }
-    return { solicitudId, state, code, vuelta, destino, codigo, error, verificador, canjear, token, peticion: token ? conToken(token) : null };
+    return { solicitudId, state, code, vuelta, destino, codigo, error, verificador, canjear, token, recordatorio, peticion: token ? conToken(token) : null };
   }
 
   return {

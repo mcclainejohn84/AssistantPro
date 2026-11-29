@@ -97,6 +97,16 @@ Como la app no ha pasado la verificación de Google, verás el aviso **"Google n
 
 Como administrador entras con una cuenta nueva y vacía, y tu Google Calendar empieza a sincronizarse. La demo sigue en el modo local, tal y como estaba.
 
+**Las siguientes veces no hace falta pasar por Google.** Este equipo recuerda tu cuenta: al cerrar sesión, la pantalla de entrada enseña **«Continuar como…»** y entras con un clic.
+
+Google solo vuelve a hacer falta en estos casos:
+- en un equipo nuevo;
+- tras 90 días sin usar este;
+- si pulsas **Salir y olvidar este equipo** (en Ajustes → Tus equipos) o la ✕ junto a tu cuenta en la pantalla de entrada;
+- si cierras la sesión de este equipo desde otro.
+
+Cuando haga falta, Google ya no te enseña cada vez la pantalla de permisos: solo al conectar el calendario por primera vez o al volver a conectarlo.
+
 ### Invitar a alguien
 
 1. En **Ajustes → Invitar a alguien**, escribe su correo de Google y pulsa **Invitar**.

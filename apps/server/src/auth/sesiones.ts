@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, gt, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Plataforma, Rol, Sesion } from '@asistente/shared';
 import type { BaseDeDatos } from '../db/conexion';
 import { dispositivos, ID_PROPIETARIO, usuarios } from '../db/schema';
@@ -10,6 +10,7 @@ export const DIAS_SESION = 90;
 const MINUTOS_ENTRE_ACTUALIZACIONES = 60;
 
 const PREFIJO = 'ap_';
+const PREFIJO_RECORDATORIO = 'apr_';
 
 /** Lo que el servidor sabe de quién hace cada petición. Sale del token, nunca de la petición. */
 export interface SesionActiva {
@@ -20,8 +21,8 @@ export interface SesionActiva {
 }
 
 /** 256 bits aleatorios de un generador criptográfico. */
-export function generarToken(): string {
-  return PREFIJO + randomBytes(32).toString('base64url');
+export function generarToken(prefijo = PREFIJO): string {
+  return prefijo + randomBytes(32).toString('base64url');
 }
 
 /** En la base de datos solo se guarda la huella del token: si alguien la lee, no puede usarla. */
@@ -31,12 +32,17 @@ export function huellaToken(token: string): string {
 
 const caducidad = (desde: Date) => new Date(desde.getTime() + DIAS_SESION * 86_400_000);
 
+/**
+ * Abre una sesión en un equipo. Con recordar, el equipo recibe además una clave (recordatorio)
+ * para volver a entrar sin Google después de cerrar sesión.
+ */
 export async function crearSesion(
   db: BaseDeDatos,
-  datos: { usuarioId: string; nombre: string; plataforma: Plataforma },
+  datos: { usuarioId: string; nombre: string; plataforma: Plataforma; recordar?: boolean },
   ahora = new Date(),
-): Promise<{ token: string; dispositivoId: string }> {
+): Promise<{ token: string; dispositivoId: string; recordatorio: string | null }> {
   const token = generarToken();
+  const recordatorio = datos.recordar ? generarToken(PREFIJO_RECORDATORIO) : null;
   const [fila] = await db
     .insert(dispositivos)
     .values({
@@ -47,10 +53,69 @@ export async function crearSesion(
       creadoEn: ahora,
       ultimoAcceso: ahora,
       caducaEn: caducidad(ahora),
+      recordatorioHash: recordatorio ? huellaToken(recordatorio) : null,
+      recordatorioCaduca: recordatorio ? caducidad(ahora) : null,
     })
     .returning({ id: dispositivos.id });
   await db.update(usuarios).set({ ultimoAcceso: ahora }).where(eq(usuarios.id, datos.usuarioId));
-  return { token, dispositivoId: fila!.id };
+  return { token, dispositivoId: fila!.id, recordatorio };
+}
+
+/**
+ * Vuelve a entrar en un equipo recordado, sin Google. La clave se cambia en cada uso (si alguien
+ * la copiara y la usara, la del equipo dejaría de valer y habría que pasar por Google).
+ * null si la clave no vale: olvidada, caducada, equipo cerrado desde otro, o usuario sin acceso.
+ */
+export async function entrarConRecordatorio(
+  db: BaseDeDatos,
+  recordatorio: string,
+  datos: { nombre: string; plataforma: Plataforma },
+  ahora = new Date(),
+): Promise<{ token: string; recordatorio: string; usuarioId: string; dispositivoId: string } | null> {
+  if (!recordatorio.startsWith(PREFIJO_RECORDATORIO)) return null;
+  const token = generarToken();
+  const nuevo = generarToken(PREFIJO_RECORDATORIO);
+  const [fila] = await db
+    .update(dispositivos)
+    .set({
+      tokenHash: huellaToken(token),
+      sesionActiva: true,
+      ultimoAcceso: ahora,
+      caducaEn: caducidad(ahora),
+      recordatorioHash: huellaToken(nuevo),
+      recordatorioCaduca: caducidad(ahora),
+      nombre: datos.nombre,
+      plataforma: datos.plataforma,
+    })
+    .where(
+      and(
+        eq(dispositivos.recordatorioHash, huellaToken(recordatorio)),
+        eq(dispositivos.revocado, false),
+        gt(dispositivos.recordatorioCaduca, ahora),
+        inArray(dispositivos.usuarioId, db.select({ id: usuarios.id }).from(usuarios).where(and(eq(usuarios.activo, true), isNotNull(usuarios.googleSub)))),
+      ),
+    )
+    .returning({ id: dispositivos.id, usuarioId: dispositivos.usuarioId });
+  if (!fila) return null;
+  await db.update(usuarios).set({ ultimoAcceso: ahora }).where(eq(usuarios.id, fila.usuarioId));
+  return { token, recordatorio: nuevo, usuarioId: fila.usuarioId, dispositivoId: fila.id };
+}
+
+/** Deja de recordar el equipo de esa clave (quien la tiene es el equipo). */
+export async function olvidarRecordatorio(db: BaseDeDatos, recordatorio: string): Promise<void> {
+  await db.update(dispositivos).set({ revocado: true }).where(eq(dispositivos.recordatorioHash, huellaToken(recordatorio)));
+}
+
+/**
+ * Cierra la sesión del propio equipo. Si se recordaba y no se pide olvidarlo, queda recordado
+ * para volver a entrar sin Google; si no, se cierra del todo.
+ */
+export async function cerrarSesionPropia(db: BaseDeDatos, usuarioId: string, dispositivoId: string, olvidar: boolean): Promise<void> {
+  const donde = and(eq(dispositivos.id, dispositivoId), eq(dispositivos.usuarioId, usuarioId));
+  await db
+    .update(dispositivos)
+    .set(olvidar ? { revocado: true } : { sesionActiva: false, revocado: sql`${dispositivos.recordatorioHash} is null` })
+    .where(donde);
 }
 
 /** Comprueba el token: sesión no revocada, sin caducar y de un usuario activo. */
@@ -70,6 +135,7 @@ export async function validarSesion(db: BaseDeDatos, token: string, ahora = new 
       and(
         eq(dispositivos.tokenHash, huellaToken(token)),
         eq(dispositivos.revocado, false),
+        eq(dispositivos.sesionActiva, true),
         gt(dispositivos.caducaEn, ahora),
         eq(usuarios.activo, true),
       ),
@@ -78,16 +144,21 @@ export async function validarSesion(db: BaseDeDatos, token: string, ahora = new 
 
   const ultimo = fila.ultimoAcceso?.getTime() ?? 0;
   if (ahora.getTime() - ultimo > MINUTOS_ENTRE_ACTUALIZACIONES * 60_000) {
+    // Mientras se usa el equipo, también se alarga el tiempo que se recuerda.
     await db
       .update(dispositivos)
-      .set({ ultimoAcceso: ahora, caducaEn: caducidad(ahora) })
+      .set({
+        ultimoAcceso: ahora,
+        caducaEn: caducidad(ahora),
+        recordatorioCaduca: sql`case when ${dispositivos.recordatorioHash} is null then null else ${caducidad(ahora).toISOString()}::timestamptz end`,
+      })
       .where(eq(dispositivos.id, fila.dispositivoId));
     await db.update(usuarios).set({ ultimoAcceso: ahora }).where(eq(usuarios.id, fila.usuarioId));
   }
   return { usuarioId: fila.usuarioId, dispositivoId: fila.dispositivoId, email: fila.email, rol: fila.rol };
 }
 
-/** Cierra una sesión del usuario. Solo puede cerrar las suyas. Devuelve si existía. */
+/** Cierra una sesión del usuario, y deja de recordar ese equipo. Solo puede cerrar las suyas. Devuelve si existía. */
 export async function revocarSesion(db: BaseDeDatos, usuarioId: string, dispositivoId: string): Promise<boolean> {
   const filas = await db
     .update(dispositivos)
@@ -127,11 +198,21 @@ export async function revocarTodas(db: BaseDeDatos, usuarioId: string): Promise<
   await db.update(dispositivos).set({ revocado: true }).where(eq(dispositivos.usuarioId, usuarioId));
 }
 
+/** Tus equipos: los que tienen la sesión abierta y los que la cerraron pero se recuerdan. */
 export async function listarSesiones(db: BaseDeDatos, usuarioId: string, actualId: string, ahora = new Date()): Promise<Sesion[]> {
   const filas = await db
     .select()
     .from(dispositivos)
-    .where(and(eq(dispositivos.usuarioId, usuarioId), eq(dispositivos.revocado, false), gt(dispositivos.caducaEn, ahora)))
+    .where(
+      and(
+        eq(dispositivos.usuarioId, usuarioId),
+        eq(dispositivos.revocado, false),
+        or(
+          and(eq(dispositivos.sesionActiva, true), gt(dispositivos.caducaEn, ahora)),
+          and(isNotNull(dispositivos.recordatorioHash), gt(dispositivos.recordatorioCaduca, ahora)),
+        ),
+      ),
+    )
     .orderBy(desc(dispositivos.ultimoAcceso))
     .limit(50);
   return filas.map((fila) => ({
@@ -141,5 +222,6 @@ export async function listarSesiones(db: BaseDeDatos, usuarioId: string, actualI
     creadoEn: fila.creadoEn.toISOString(),
     ultimoAcceso: fila.ultimoAcceso?.toISOString() ?? null,
     actual: fila.id === actualId,
+    activa: fila.sesionActiva && fila.caducaEn > ahora,
   }));
 }

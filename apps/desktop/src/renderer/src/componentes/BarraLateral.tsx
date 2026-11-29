@@ -174,7 +174,7 @@ export function BarraLateral({ seccion, onIr }: { seccion: Seccion; onIr: (secci
           {window.asistente && (
             <button
               onClick={() => void salir()}
-              title="Cerrar sesión"
+              title="Cerrar sesión (este equipo te recordará para volver sin Google)"
               className="grid size-9 shrink-0 place-items-center rounded-xl text-tinta-3 transition hover:bg-panel hover:text-tinta"
             >
               <LogOut className="size-[17px]" />

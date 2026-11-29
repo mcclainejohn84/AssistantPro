@@ -4,7 +4,15 @@ import { hostname } from 'node:os';
 import { shell } from 'electron';
 
 /** Resultado de intentar entrar. `error` es un código que la interfaz traduce a un mensaje. */
-export type ResultadoEntrar = { ok: true; token: string } | { ok: false; error: string };
+export type ResultadoEntrar = { ok: true; token: string; usuario: UsuarioRecordable; recordatorio: string | null } | { ok: false; error: string };
+
+/** Lo que la app guarda de una cuenta para enseñar «Continuar como…» (sin datos sensibles). */
+export interface UsuarioRecordable {
+  id: string;
+  email: string;
+  nombre: string | null;
+  fotoUrl: string | null;
+}
 
 const MINUTOS_ESPERA = 10;
 
@@ -53,7 +61,8 @@ export function crearInicioConGoogle(servidor: string, alVolver: () => void) {
       enCurso?.cancelar();
     },
 
-    async entrar(): Promise<ResultadoEntrar> {
+    /** Con permisos, Google vuelve a enseñar la pantalla de permisos (para reconectar el calendario). */
+    async entrar({ permisos = false }: { permisos?: boolean } = {}): Promise<ResultadoEntrar> {
       enCurso?.cancelar();
       const verificador = randomBytes(32).toString('base64url');
       const desafio = createHash('sha256').update(verificador).digest('base64url');
@@ -101,6 +110,7 @@ export function crearInicioConGoogle(servidor: string, alVolver: () => void) {
           desafio,
           dispositivo: nombreDelEquipo(),
           plataforma: plataformaActual(),
+          permisos,
         });
         if (inicio.estado !== 200 || !('solicitudId' in inicio.datos)) {
           cerrar();
@@ -140,12 +150,17 @@ export function crearInicioConGoogle(servidor: string, alVolver: () => void) {
           return { ok: false, error: resultado.error ?? 'error_google' };
         }
 
-        const canje = await pedir<{ token: string }>('/auth/google/canjear', { solicitudId, codigo: resultado.codigo, verificador });
+        const canje = await pedir<{ token: string; usuario: UsuarioRecordable; recordatorio: string | null }>('/auth/google/canjear', {
+          solicitudId,
+          codigo: resultado.codigo,
+          verificador,
+          recordar: true,
+        });
         cerrar();
         if (canje.estado !== 200 || !('token' in canje.datos)) {
           return { ok: false, error: (canje.datos as { error?: { codigo?: string } }).error?.codigo ?? 'error_google' };
         }
-        return { ok: true, token: canje.datos.token };
+        return { ok: true, token: canje.datos.token, usuario: canje.datos.usuario, recordatorio: canje.datos.recordatorio ?? null };
       } catch {
         cerrar();
         return { ok: false, error: 'sin_conexion' };

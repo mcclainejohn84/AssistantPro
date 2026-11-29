@@ -126,7 +126,8 @@ function TuCuenta({ cuentaGoogle, googleDisponible }: { cuentaGoogle: boolean; g
   const calendario = google ?? yo?.calendario;
 
   const reconectar = async () => {
-    const resultado = await entrar('google');
+    // Volver a dar el permiso del calendario: Google enseña otra vez su pantalla de permisos.
+    const resultado = await entrar('google', { permisos: true });
     if (!resultado.ok && resultado.error !== 'cancelado') avisar(mensajeDeAcceso(resultado.error), 'error');
   };
 
@@ -262,11 +263,25 @@ const ICONO_PLATAFORMA: Record<string, typeof Laptop> = { mac: Laptop, windows: 
 
 function TusEquipos() {
   const { data: sesiones } = useSesiones();
+  const { data: yo } = useYo();
   const cerrar = useCerrarSesionDe();
 
   return (
-    <Tarjeta titulo="Tus equipos" icono={<ShieldCheck className="size-4" />} retraso={80}>
-      <p className="mb-3 text-[13px] text-tinta-3">Equipos donde tienes la sesión abierta. Si pierdes uno, cierra su sesión desde aquí.</p>
+    <Tarjeta
+      titulo="Tus equipos"
+      icono={<ShieldCheck className="size-4" />}
+      retraso={80}
+      accion={
+        yo && !yo.local ? (
+          <button onClick={() => void salir(true)} className="text-[12.5px] text-tinta-3 hover:text-peligro" title="Al volver, tendrás que entrar con Google">
+            Salir y olvidar este equipo
+          </button>
+        ) : undefined
+      }
+    >
+      <p className="mb-3 text-[13px] text-tinta-3">
+        Equipos con tu sesión abierta, y los que la cerraron pero te recuerdan para volver sin Google. Si pierdes uno, ciérralo desde aquí.
+      </p>
       <ul className="flex flex-col gap-2">
         {(sesiones ?? []).map((sesion: Sesion) => {
           const Icono = ICONO_PLATAFORMA[sesion.plataforma ?? ''] ?? Monitor;
@@ -279,12 +294,13 @@ function TusEquipos() {
                   {sesion.actual && <span className="rounded-md bg-verde/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-verde">ESTE EQUIPO</span>}
                 </p>
                 <p className="text-[12px] text-tinta-3">
+                  {!sesion.activa && 'Sesión cerrada, te recuerda · '}
                   {sesion.ultimoAcceso ? `Último uso ${haceTiempo(sesion.ultimoAcceso)}` : `Desde ${haceTiempo(sesion.creadoEn)}`}
                 </p>
               </div>
               {!sesion.actual && (
                 <Boton tamano="pequeno" variante="fantasma" onClick={() => cerrar.mutate(sesion.id)}>
-                  Cerrar sesión
+                  {sesion.activa ? 'Cerrar sesión' : 'Olvidar'}
                 </Boton>
               )}
             </li>

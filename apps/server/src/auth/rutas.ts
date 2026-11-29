@@ -3,7 +3,11 @@ import { z } from 'zod';
 import {
   CanjearSchema,
   EntrarLocalSchema,
+  EntrarRecordadoSchema,
   IniciarGoogleSchema,
+  OlvidarEquipoSchema,
+  SalirSchema,
+  type SesionIniciada,
   type ConfiguracionAcceso,
   type EstadoCalendarioGoogle,
   type ModoAcceso,
@@ -19,7 +23,7 @@ import { paginaSencilla, type Entradas } from '../inicio';
 import type { Limite } from '../limites';
 import { validar } from '../validar';
 import { contextoDe } from './peticion';
-import { crearSesion, listarSesiones, revocarSesion } from './sesiones';
+import { cerrarSesionPropia, crearSesion, entrarConRecordatorio, listarSesiones, olvidarRecordatorio, revocarSesion } from './sesiones';
 
 const ParametrosId = z.object({ id: z.uuid('El id debe ser un UUID') });
 const VueltaGoogle = z.object({
@@ -78,6 +82,25 @@ export const rutasAccesoPublicas =
       app.post('/auth/google/canjear', limite(20), async (peticion) => {
         return acceso.canjear(validar(CanjearSchema, peticion.body));
       });
+
+      // Volver a entrar en un equipo recordado, sin pasar otra vez por Google.
+      app.post('/auth/equipo', limite(10), async (peticion): Promise<SesionIniciada> => {
+        const datos = validar(EntrarRecordadoSchema, peticion.body);
+        const entrada = await entrarConRecordatorio(db, datos.recordatorio, { nombre: datos.dispositivo, plataforma: datos.plataforma });
+        if (!entrada) {
+          throw new ErrorApi(401, 'recordatorio_no_valido', 'Este equipo ya no se recuerda. Vuelve a entrar con Google.');
+        }
+        const usuario = await obtenerUsuario(db, entrada.usuarioId);
+        return { token: entrada.token, usuario: aUsuario(usuario), recordatorio: entrada.recordatorio };
+      });
+
+      // Olvidar este equipo sin tener la sesión abierta ("Olvidar" en la pantalla de entrada).
+      // Responde igual tanto si la clave valía como si no.
+      app.post('/auth/equipo/olvidar', limite(20), async (peticion, respuesta) => {
+        const { recordatorio } = validar(OlvidarEquipoSchema, peticion.body);
+        await olvidarRecordatorio(db, recordatorio);
+        return respuesta.code(204).send();
+      });
     }
 
     if (entradas.local) {
@@ -91,7 +114,7 @@ export const rutasAccesoPublicas =
         const datos = validar(EntrarLocalSchema, peticion.body);
         const usuario = await obtenerUsuario(db, ID_PROPIETARIO);
         const { token } = await crearSesion(db, { usuarioId: usuario.id, nombre: datos.dispositivo, plataforma: datos.plataforma });
-        return { token, usuario: aUsuario(usuario) };
+        return { token, usuario: aUsuario(usuario), recordatorio: null };
       });
     }
   };
@@ -112,9 +135,12 @@ export const rutasAccesoPrivadas =
       };
     });
 
+    // Cerrar sesión en este equipo. Si se recuerda, se podrá volver a entrar sin Google, salvo
+    // que se pida olvidarlo.
     app.post('/auth/salir', async (peticion, respuesta) => {
       const contexto = contextoDe(peticion);
-      await revocarSesion(db, contexto.usuarioId, contexto.dispositivoId!);
+      const { olvidar } = validar(SalirSchema, peticion.body ?? {});
+      await cerrarSesionPropia(db, contexto.usuarioId, contexto.dispositivoId!, olvidar);
       return respuesta.code(204).send();
     });
 

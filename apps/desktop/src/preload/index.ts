@@ -11,9 +11,11 @@ contextBridge.exposeInMainWorld('asistente', {
   plataforma: process.platform,
   sesion: {
     estado: () => ipcRenderer.invoke('sesion:estado'),
-    entrar: (forma: 'google' | 'local') => ipcRenderer.invoke('sesion:entrar', forma),
+    entrar: (forma: 'google' | 'local' | 'recordada', opciones?: { usuarioId?: string; permisos?: boolean }) =>
+      ipcRenderer.invoke('sesion:entrar', forma, opciones ?? {}),
     cancelar: () => ipcRenderer.invoke('sesion:cancelar'),
-    salir: () => ipcRenderer.invoke('sesion:salir'),
+    salir: (olvidar?: boolean) => ipcRenderer.invoke('sesion:salir', olvidar === true),
+    olvidar: (usuarioId: string) => ipcRenderer.invoke('sesion:olvidar', usuarioId),
     alCambiar: (escuchar: () => void) => {
       const manejador = () => escuchar();
       ipcRenderer.on('sesion:cambio', manejador);

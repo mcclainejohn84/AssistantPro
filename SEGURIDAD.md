@@ -48,6 +48,14 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - En el servidor **solo se guarda su huella** (SHA-256): quien lea la base de datos no puede usarla.
 - En la app, el token lo guarda el proceso principal, **cifrado con el almacén seguro del sistema** (Llavero en el Mac, DPAPI en Windows). La interfaz nunca lo ve: todas las llamadas pasan por el proceso principal. Si el sistema no ofrece cifrado, el token solo vive en memoria.
 - Caducan a los 90 días sin uso. Desde Ajustes ves tus equipos y puedes cerrar la sesión de cualquiera (por ejemplo, si lo pierdes). Al quitar el acceso a un usuario se cierran todas sus sesiones al momento.
+- **El equipo te recuerda** (al entrar con Google, no en modo local):
+  - Además de la sesión, el equipo recibe otra clave de 256 bits (`apr_…`). Sirve para volver a entrar sin Google después de cerrar sesión, y no sirve para nada más.
+  - Se guarda igual que el token: cifrada en el Llavero, solo en el proceso principal, y en el servidor solo su huella.
+  - **Cambia en cada uso**: si alguien la copiara y la usara, la del equipo dejaría de valer y habría que pasar por Google.
+  - Deja de valer en estos casos: a los 90 días sin usar el equipo; con «Salir y olvidar este equipo» o con la ✕ en la pantalla de entrada; si se cierra ese equipo desde Tus equipos en otro; si se quita el acceso al usuario; y con los cambios de forma de entrar del punto siguiente.
+  - Cerrar sesión cierra la sesión de verdad (el token deja de valer), aunque el equipo siga recordado. Tus equipos enseña también los recordados con la sesión cerrada, para poder olvidarlos.
+  - `/auth/equipo` tiene límite de peticiones y solo acepta cuentas de Google activas.
+- Al entrar con Google ya no se fuerza su pantalla de permisos: el servidor conserva el token de refresco del calendario. Solo se vuelve a pedir al conectar el calendario otra vez.
 - **Al quitar una forma de entrar, sus sesiones dejan de valer.** Al arrancar sin entrada local (en la nube o con `ENTRADA_LOCAL=no`), el servidor cierra las sesiones de la demo. Al arrancar sin Google, las de las cuentas de Google.
 
 ## Invitaciones
@@ -155,6 +163,18 @@ Revisión de todos los cambios con el plugin **securitymaxxing** (`/securitymaxx
 | Baja | Un usuario sin acceso seguía sincronizando su Google Calendar | Se le retira el permiso de Google al quitarle el acceso y no se sincroniza |
 
 - **Pendiente para la nube:** `trustProxy` y el límite por IP de los inicios de sesión a medias (ver "Lo que falta").
+
+### 0.3.8 — 29 de noviembre de 2026
+
+Revisión del cambio «el equipo te recuerda» con el método de securitymaxxing:
+- claves nuevas y su rotación;
+- rutas sin sesión `/auth/equipo` y `/auth/equipo/olvidar`;
+- cerrar sesión, olvidar y cerrar desde otro equipo;
+- cuentas sin acceso;
+- almacenamiento en la app;
+- Google sin forzar permisos.
+
+Sin problemas que bloqueen. Decisión consciente, porque lo pediste: cerrar sesión ya no obliga a pasar por Google en ese equipo. Para eso está «Salir y olvidar este equipo».
 
 ### 0.3.6 — 29 de noviembre de 2026
 

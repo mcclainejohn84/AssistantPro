@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EstadoSesionApp, FormaDeEntrar, ResultadoEntrar } from '@/global';
+import type { EstadoSesionApp, FormaDeEntrar, OpcionesEntrar, ResultadoEntrar } from '@/global';
 import { llamar } from './api';
 
 /**
@@ -30,6 +30,7 @@ export function useEstadoSesion() {
         google: configuracion.google ?? configuracion.modo === 'google',
         local: configuracion.local ?? configuracion.modo === 'local',
         conSesion: true,
+        recordadas: [],
       };
     },
     staleTime: Infinity,
@@ -37,17 +38,23 @@ export function useEstadoSesion() {
   });
 }
 
-export async function entrar(forma: FormaDeEntrar): Promise<ResultadoEntrar> {
+export async function entrar(forma: FormaDeEntrar, opciones?: OpcionesEntrar): Promise<ResultadoEntrar> {
   if (!window.asistente) return { ok: true };
-  return window.asistente.sesion.entrar(forma);
+  return window.asistente.sesion.entrar(forma, opciones);
+}
+
+/** Que este equipo deje de recordar una cuenta (la próxima vez, con Google). */
+export async function olvidarCuenta(usuarioId: string): Promise<void> {
+  await window.asistente?.sesion.olvidar(usuarioId);
 }
 
 export async function cancelarEntrada(): Promise<void> {
   await window.asistente?.sesion.cancelar();
 }
 
-export async function salir(): Promise<void> {
-  await window.asistente?.sesion.salir();
+/** Cerrar sesión. Este equipo sigue recordando la cuenta, salvo con olvidar. */
+export async function salir(olvidar = false): Promise<void> {
+  await window.asistente?.sesion.salir(olvidar);
 }
 
 /** Mensaje claro para cada motivo por el que no se pudo entrar. */
@@ -70,6 +77,8 @@ export function mensajeDeAcceso(codigo: string): string {
       return 'No se ha podido abrir el navegador para entrar con Google. Comprueba que tienes uno predeterminado.';
     case 'no_disponible':
       return 'Esa forma de entrar no está disponible en este servidor.';
+    case 'recordatorio_no_valido':
+      return 'Por seguridad, este equipo ya no recordaba esa cuenta. Vuelve a entrar con Google.';
     case 'demasiadas_peticiones':
       return 'Demasiados intentos seguidos. Espera un minuto y vuelve a intentarlo.';
     default:

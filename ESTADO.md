@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión actual: 0.3.7 (29 de noviembre de 2026)
+Versión actual: 0.3.8 (29 de noviembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, un feed de noticias con foto en tus idiomas, notas y un sistema de puntos y niveles.
 
@@ -39,6 +39,10 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 - **Tu cuenta de Google empieza vacía**, como la de un usuario nuevo, y la **demo** sigue aparte, en el modo local. Se pasa de una a otra cerrando sesión.
 - **Cada usuario solo ve lo suyo**, comprobado por pruebas automáticas en todas las rutas.
 - **Tus equipos:** cada uno con su sesión, guardada cifrada en el Llavero del Mac o en DPAPI de Windows. Se pueden cerrar desde cualquier otro.
+- **El equipo te recuerda:**
+  - Al cerrar sesión y volver, «Continuar como…» te deja entrar con un clic, sin pasar por Google.
+  - Google solo hace falta en un equipo nuevo, tras 90 días sin usarlo, o si lo olvidas o lo cierras desde otro equipo.
+  - Cuando hace falta Google, ya no enseña la pantalla de permisos cada vez.
 - Protecciones del servidor y de la app descritas en [SEGURIDAD.md](SEGURIDAD.md).
 
 **App de escritorio (Mac y Windows, con Electron)**
@@ -67,7 +71,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 - API para cuentas, invitaciones, Google Calendar, notas, tareas, eventos, hábitos, temas, noticias, progreso, captura y ajustes (ver README).
 - Cada registro tiene dueño, versión y borrado lógico, y cada cambio se anota en el registro de cambios del usuario: la base de la sincronización entre equipos.
 - Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`. Las bases de datos de la 0.1.x y 0.2.x se actualizan solas.
-- 169 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
+- 178 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
 
 ## Limitaciones conocidas
 

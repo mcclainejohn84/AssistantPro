@@ -20,6 +20,8 @@ export const RUTAS: RutaPublicada[] = [
   { metodo: 'POST', ruta: '/auth/google/iniciar', descripcion: 'Empieza el inicio de sesión con Google desde la app', conToken: false, modo: 'google' },
   { metodo: 'GET', ruta: '/auth/google/callback', descripcion: 'Vuelta de Google tras iniciar sesión', conToken: false, modo: 'google' },
   { metodo: 'POST', ruta: '/auth/google/canjear', descripcion: 'Cambia el código de un solo uso por la sesión', conToken: false, modo: 'google' },
+  { metodo: 'POST', ruta: '/auth/equipo', descripcion: 'Volver a entrar en un equipo recordado, sin Google', conToken: false, modo: 'google' },
+  { metodo: 'POST', ruta: '/auth/equipo/olvidar', descripcion: 'Dejar de recordar un equipo', conToken: false, modo: 'google' },
   { metodo: 'POST', ruta: '/auth/local', descripcion: 'Sesión en modo local: la demo (sin Google; solo desde este equipo)', conToken: false, modo: 'local' },
   { metodo: 'GET', ruta: '/auth/yo', descripcion: 'Tu usuario y el estado de Google Calendar', conToken: true },
   { metodo: 'POST', ruta: '/auth/salir', descripcion: 'Cierra la sesión de este equipo', conToken: true },

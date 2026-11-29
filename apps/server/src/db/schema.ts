@@ -107,6 +107,12 @@ export const dispositivos = pgTable(
     ultimoAcceso: marcaDeTiempo('ultimo_acceso'),
     caducaEn: marcaDeTiempo('caduca_en').notNull(),
     revocado: boolean('revocado').notNull().default(false),
+    /** false: se cerró la sesión, pero el equipo sigue recordado (ver recordatorio). */
+    sesionActiva: boolean('sesion_activa').notNull().default(true),
+    /** Huella de la clave para volver a entrar en este equipo sin Google. Cambia en cada uso. */
+    recordatorioHash: text('recordatorio_hash').unique(),
+    /** Se olvida a los 90 días sin usar el equipo. */
+    recordatorioCaduca: marcaDeTiempo('recordatorio_caduca'),
   },
   (t) => [index('dispositivos_usuario_idx').on(t.usuarioId)],
 );

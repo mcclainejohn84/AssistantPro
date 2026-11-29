@@ -13,17 +13,18 @@ import {
   ShieldCheck,
   TriangleAlert,
   UserRoundCheck,
+  X,
 } from 'lucide-react';
-import { Logo } from '@/componentes/Marca';
+import { Avatar, Logo } from '@/componentes/Marca';
 import { unir } from '@/componentes/ui';
-import type { EstadoSesionApp, FormaDeEntrar } from '@/global';
-import { cancelarEntrada, entrar, mensajeDeAcceso } from '@/lib/sesion';
+import type { CuentaRecordada, EstadoSesionApp, FormaDeEntrar } from '@/global';
+import { cancelarEntrada, entrar, mensajeDeAcceso, olvidarCuenta } from '@/lib/sesion';
 
 const FUNCIONES = [
   { icono: ListChecks, titulo: 'Tareas', texto: 'Lo de hoy, lo atrasado y lo que viene, sin perder nada.' },
   { icono: CalendarDays, titulo: 'Google Calendar', texto: 'Tus eventos, sincronizados en los dos sentidos.' },
   { icono: Flame, titulo: 'Hábitos', texto: 'Rachas diarias que dan ganas de no romper.' },
-  { icono: Newspaper, titulo: 'Noticias', texto: 'Tus temas, en español y en inglés.' },
+  { icono: Newspaper, titulo: 'Noticias', texto: 'Tus temas, en tus idiomas y con foto.' },
 ];
 
 type Paso = 'inicio' | 'esperando';
@@ -38,20 +39,28 @@ type Paso = 'inicio' | 'esperando';
 export function Entrar({ estado, onReintentar }: { estado: EstadoSesionApp | undefined; onReintentar: () => void }) {
   const [paso, setPaso] = useState<Paso>('inicio');
   const [entrandoLocal, setEntrandoLocal] = useState(false);
+  const [entrandoCuenta, setEntrandoCuenta] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Sin respuesta del servidor todavía, se enseña la entrada con Google.
   const conGoogle = estado?.conectado ? estado.google : true;
   const conLocal = !!estado?.conectado && estado.local;
   const sinServidor = estado && !estado.conectado;
+  // Cuentas que este equipo recuerda: se entra con un clic, sin pasar por Google.
+  const recordadas = conGoogle && estado?.conectado ? estado.recordadas : [];
 
-  const empezar = async (forma: FormaDeEntrar) => {
+  const empezar = async (forma: FormaDeEntrar, usuarioId?: string) => {
     setError(null);
     if (forma === 'google') setPaso('esperando');
+    else if (forma === 'recordada') setEntrandoCuenta(usuarioId ?? null);
     else setEntrandoLocal(true);
-    const resultado = await entrar(forma);
+    const resultado = await entrar(forma, usuarioId ? { usuarioId } : undefined);
     setPaso('inicio');
     setEntrandoLocal(false);
-    if (!resultado.ok && resultado.error !== 'cancelado') setError(resultado.error);
+    setEntrandoCuenta(null);
+    if (!resultado.ok && resultado.error !== 'cancelado') {
+      setError(resultado.error);
+      if (resultado.error === 'recordatorio_no_valido') onReintentar(); // Ya no sale en la lista.
+    }
   };
 
   return (
@@ -125,12 +134,14 @@ export function Entrar({ estado, onReintentar }: { estado: EstadoSesionApp | und
           ) : (
             <>
               <h2 className="titulo-display text-[34px] leading-tight font-semibold">
-                {conGoogle ? 'Entra en tu cuenta' : 'Bienvenido'}
+                {recordadas.length > 0 ? 'Hola de nuevo' : conGoogle ? 'Entra en tu cuenta' : 'Bienvenido'}
               </h2>
               <p className="mt-2 text-[15px] text-tinta-2">
-                {conGoogle
-                  ? 'Usa tu cuenta de Google. Así también se conecta tu calendario.'
-                  : 'Este servidor funciona en modo local: la demo con datos de ejemplo, solo en este equipo.'}
+                {recordadas.length > 0
+                  ? 'Este equipo te recuerda: entra con un clic, sin pasar por Google.'
+                  : conGoogle
+                    ? 'Usa tu cuenta de Google. Así también se conecta tu calendario.'
+                    : 'Este servidor funciona en modo local: la demo con datos de ejemplo, solo en este equipo.'}
               </p>
 
               {sinServidor && (
@@ -147,18 +158,43 @@ export function Entrar({ estado, onReintentar }: { estado: EstadoSesionApp | und
                 </Aviso>
               )}
 
-              <button
-                onClick={() => void empezar(conGoogle ? 'google' : 'local')}
-                disabled={sinServidor || entrandoLocal}
-                className="group mt-8 flex h-[54px] w-full items-center justify-center gap-3 rounded-2xl bg-tinta text-[15.5px] font-semibold text-fondo shadow-[0_14px_40px_-16px_rgba(255,200,140,0.55)] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {conGoogle ? 'Entrar con Google' : 'Entrar en este equipo'}
-                {!conGoogle && entrandoLocal ? (
-                  <Loader2 className="size-[18px] animate-spin" />
-                ) : (
-                  <ArrowRight className="size-[18px] transition group-hover:translate-x-0.5" />
-                )}
-              </button>
+              {recordadas.length > 0 && (
+                <ul className="mt-8 flex flex-col gap-2.5">
+                  {recordadas.map((cuenta) => (
+                    <FilaCuenta
+                      key={cuenta.usuarioId}
+                      cuenta={cuenta}
+                      entrando={entrandoCuenta === cuenta.usuarioId}
+                      bloqueada={!!entrandoCuenta || entrandoLocal}
+                      onEntrar={() => void empezar('recordada', cuenta.usuarioId)}
+                      onOlvidar={() => void olvidarCuenta(cuenta.usuarioId).then(onReintentar)}
+                    />
+                  ))}
+                </ul>
+              )}
+
+              {recordadas.length > 0 ? (
+                <button
+                  onClick={() => void empezar('google')}
+                  disabled={sinServidor || !!entrandoCuenta}
+                  className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-borde text-[14px] font-medium text-tinta-2 transition hover:border-tinta-3 hover:text-tinta disabled:opacity-40"
+                >
+                  Usar otra cuenta de Google
+                </button>
+              ) : (
+                <button
+                  onClick={() => void empezar(conGoogle ? 'google' : 'local')}
+                  disabled={sinServidor || entrandoLocal}
+                  className="group mt-8 flex h-[54px] w-full items-center justify-center gap-3 rounded-2xl bg-tinta text-[15.5px] font-semibold text-fondo shadow-[0_14px_40px_-16px_rgba(255,200,140,0.55)] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {conGoogle ? 'Entrar con Google' : 'Entrar en este equipo'}
+                  {!conGoogle && entrandoLocal ? (
+                    <Loader2 className="size-[18px] animate-spin" />
+                  ) : (
+                    <ArrowRight className="size-[18px] transition group-hover:translate-x-0.5" />
+                  )}
+                </button>
+              )}
 
               {conGoogle && conLocal && (
                 <>
@@ -193,7 +229,7 @@ export function Entrar({ estado, onReintentar }: { estado: EstadoSesionApp | und
                     Tu contraseña de Google nunca pasa por AssistantPro: entras en la página de Google.
                   </Garantia>
                   <Garantia icono={<ShieldCheck className="size-[17px]" />}>
-                    Tu sesión se guarda cifrada en este equipo y puedes cerrarla desde cualquier otro.
+                    Este equipo recuerda tu cuenta, cifrada, para entrar sin Google. Puedes olvidarla aquí o cerrarla desde cualquier otro equipo.
                   </Garantia>
                 </ul>
               )}
@@ -244,6 +280,51 @@ function Aviso({ tono, icono, children }: { tono: 'peligro' | 'acento'; icono: R
       <span className={unir('mt-0.5 shrink-0', tono === 'peligro' ? 'text-peligro' : 'text-acento')}>{icono}</span>
       <div>{children}</div>
     </div>
+  );
+}
+
+/** Una cuenta que este equipo recuerda: un clic para entrar, y la ✕ para olvidarla. */
+function FilaCuenta({
+  cuenta,
+  entrando,
+  bloqueada,
+  onEntrar,
+  onOlvidar,
+}: {
+  cuenta: CuentaRecordada;
+  entrando: boolean;
+  bloqueada: boolean;
+  onEntrar: () => void;
+  onOlvidar: () => void;
+}) {
+  return (
+    <li className="group relative">
+      <button
+        onClick={onEntrar}
+        disabled={bloqueada}
+        className="flex w-full items-center gap-4 rounded-2xl border border-borde bg-panel py-3.5 pr-12 pl-4 text-left transition hover:border-acento/50 hover:bg-elevado disabled:cursor-wait disabled:opacity-60"
+      >
+        <Avatar usuario={{ nombre: cuenta.nombre, email: cuenta.email, fotoUrl: cuenta.fotoUrl }} tamano={44} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-semibold">{cuenta.nombre ?? cuenta.email}</span>
+          <span className="block truncate text-[13px] text-tinta-3">{cuenta.email}</span>
+        </span>
+        {entrando ? (
+          <Loader2 className="size-[18px] shrink-0 animate-spin text-acento" />
+        ) : (
+          <ArrowRight className="size-[18px] shrink-0 text-tinta-3 transition group-hover:translate-x-0.5 group-hover:text-acento" />
+        )}
+      </button>
+      <button
+        onClick={onOlvidar}
+        disabled={bloqueada}
+        title="Olvidar esta cuenta en este equipo"
+        aria-label={`Olvidar ${cuenta.email} en este equipo`}
+        className="absolute top-1/2 right-3 grid size-7 -translate-y-1/2 place-items-center rounded-full text-tinta-3 opacity-0 transition group-hover:opacity-100 hover:bg-hover hover:text-tinta focus-visible:opacity-100"
+      >
+        <X className="size-3.5" />
+      </button>
+    </li>
   );
 }
 

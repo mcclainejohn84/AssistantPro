@@ -111,6 +111,7 @@ export function crearAccesoGoogle({
         nonce: solicitud.nonce,
         codeChallenge: sha256(verificadorGoogle).toString('base64url'),
         redirectUri,
+        permisos: datos.permisos ?? false,
       });
       return { solicitudId: solicitud.id, url };
     },
@@ -170,8 +171,13 @@ export function crearAccesoGoogle({
 
       const usuario = await obtenerUsuario(db, usuarioId);
       if (!usuario.activo) throw new ErrorApi(403, 'cuenta_desactivada', 'Tu acceso está desactivado');
-      const { token } = await crearSesion(db, { usuarioId, nombre: solicitud.dispositivo, plataforma: solicitud.plataforma });
-      return { token, usuario: aUsuario(usuario) };
+      const { token, recordatorio } = await crearSesion(db, {
+        usuarioId,
+        nombre: solicitud.dispositivo,
+        plataforma: solicitud.plataforma,
+        recordar: datos.recordar ?? true,
+      });
+      return { token, usuario: aUsuario(usuario), recordatorio };
     },
   };
 }

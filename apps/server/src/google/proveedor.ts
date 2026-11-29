@@ -86,7 +86,8 @@ export class ErrorGoogle extends Error {
 export interface ProveedorGoogle {
   /** Número del proyecto de Google Cloud del ID de cliente (el prefijo "123456789-…"). */
   readonly proyecto: string | null;
-  urlAutorizacion(datos: { state: string; nonce: string; codeChallenge: string; redirectUri: string }): string;
+  /** Con permisos, Google vuelve a enseñar la pantalla de permisos (y entrega un token de refresco nuevo). */
+  urlAutorizacion(datos: { state: string; nonce: string; codeChallenge: string; redirectUri: string; permisos?: boolean }): string;
   canjearCodigo(datos: { code: string; codeVerifier: string; redirectUri: string }): Promise<TokensGoogle>;
   verificarIdToken(idToken: string, nonce: string): Promise<IdentidadGoogle>;
   refrescar(refreshToken: string): Promise<{ accessToken: string; expiraEn: number }>;
@@ -171,15 +172,17 @@ export function crearProveedorGoogle({ clientId, clientSecret, fetch: hacerFetch
 
   return {
     proyecto,
-    urlAutorizacion({ state, nonce, codeChallenge, redirectUri }) {
+    urlAutorizacion({ state, nonce, codeChallenge, redirectUri, permisos = false }) {
       const parametros = new URLSearchParams({
         client_id: clientId,
         redirect_uri: redirectUri,
         response_type: 'code',
         scope: ALCANCES.join(' '),
-        // offline + consent: Google entrega el token de refresco para sincronizar el calendario.
+        // offline: Google entrega el token de refresco para sincronizar el calendario la primera vez
+        // que das permiso. Después ya no hace falta enseñar los permisos cada vez que entras (el
+        // servidor conserva el token); solo para volver a conectar el calendario.
         access_type: 'offline',
-        prompt: 'consent select_account',
+        prompt: permisos ? 'consent select_account' : 'select_account',
         include_granted_scopes: 'true',
         state,
         nonce,

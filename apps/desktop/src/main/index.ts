@@ -2,12 +2,13 @@ import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
 import { leerConfiguracionServidor } from '../../configuracion';
 import { crearInicioConGoogle, nombreDelEquipo, plataformaActual } from './acceso';
-import { crearAlmacenSesion, type AlmacenSesion } from './sesion';
+import { crearAlmacenCuentas, crearAlmacenSesion, type AlmacenCuentas, type AlmacenSesion } from './sesion';
 
 const { servidor } = leerConfiguracionServidor(app.getAppPath());
 app.setName('AssistantPro');
 
 let sesion: AlmacenSesion;
+let cuentas: AlmacenCuentas;
 let ventanaPrincipal: BrowserWindow | null = null;
 
 interface PeticionApi {
@@ -56,6 +57,7 @@ ipcMain.handle('api', async (_evento, { metodo, ruta, cuerpo }: PeticionApi) => 
     const texto = await respuesta.text();
     if (respuesta.status === 401) {
       // Sesión caducada, cerrada desde otro equipo o acceso retirado: se vuelve a la pantalla de entrada.
+      // (Si el equipo sigue recordado, se podrá volver a entrar sin Google.)
       sesion.borrar();
       avisarCambioDeSesion();
     }
@@ -79,12 +81,16 @@ async function leerConfiguracion(): Promise<ConfiguracionServidor> {
   return { modo, google: datos.google ?? modo === 'google', local: datos.local ?? modo === 'local' };
 }
 
-/** Cómo se entra en este servidor y si este equipo ya tiene sesión. */
+/** Las cuentas que este equipo recuerda, sin sus claves (la interfaz nunca las ve). */
+const recordadasParaInterfaz = () =>
+  cuentas.deServidor(servidor).map(({ usuarioId, email, nombre, fotoUrl }) => ({ usuarioId, email, nombre, fotoUrl }));
+
+/** Cómo se entra en este servidor, si este equipo ya tiene sesión y qué cuentas recuerda. */
 ipcMain.handle('sesion:estado', async () => {
   try {
-    return { conectado: true, ...(await leerConfiguracion()), conSesion: !!sesion.leer() };
+    return { conectado: true, ...(await leerConfiguracion()), conSesion: !!sesion.leer(), recordadas: recordadasParaInterfaz() };
   } catch {
-    return { conectado: false, modo: null, google: false, local: false, conSesion: !!sesion.leer() };
+    return { conectado: false, modo: null, google: false, local: false, conSesion: !!sesion.leer(), recordadas: recordadasParaInterfaz() };
   }
 });
 
@@ -97,28 +103,59 @@ const inicioConGoogle = crearInicioConGoogle(servidor, () => {
   app.focus({ steal: true });
 });
 
-/** Entrar con Google o en modo local (la demo). La interfaz elige; el servidor dice qué se puede. */
-ipcMain.handle('sesion:entrar', async (_evento, forma: unknown) => {
-  if (forma !== 'google' && forma !== 'local') return { ok: false, error: 'no_disponible' };
+/** POST sin sesión al servidor. */
+async function enviar(ruta: string, cuerpo: unknown, cabeceras: Record<string, string> = {}) {
+  const respuesta = await fetch(`${servidor}${ruta}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...cabeceras },
+    body: JSON.stringify(cuerpo),
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000),
+  });
+  const texto = await respuesta.text();
+  return { estado: respuesta.status, datos: (texto ? JSON.parse(texto) : {}) as Record<string, unknown> & { error?: { codigo?: string } } };
+}
+
+/** Deja de recordar una cuenta en el servidor (sin esperar) y aquí. */
+function olvidarCuenta(usuarioId: string): void {
+  const cuenta = cuentas.buscar(servidor, usuarioId);
+  if (!cuenta) return;
+  cuentas.quitar(servidor, usuarioId);
+  void enviar('/auth/equipo/olvidar', { recordatorio: cuenta.recordatorio }).catch(() => undefined);
+}
+
+interface OpcionesEntrar {
+  /** Para 'recordada': qué cuenta. */
+  usuarioId?: string;
+  /** Para 'google': volver a enseñar la pantalla de permisos (reconectar el calendario). */
+  permisos?: boolean;
+}
+
+/**
+ * Entrar:
+ * - 'google': con Google. El equipo queda recordado para la próxima vez.
+ * - 'recordada': con una cuenta que este equipo recuerda, sin pasar por Google.
+ * - 'local': en modo local (la demo).
+ */
+ipcMain.handle('sesion:entrar', async (_evento, forma: unknown, opciones: OpcionesEntrar = {}) => {
+  if (forma !== 'google' && forma !== 'local' && forma !== 'recordada') return { ok: false, error: 'no_disponible' };
   let configuracion: ConfiguracionServidor;
   try {
     configuracion = await leerConfiguracion();
   } catch {
     return { ok: false, error: 'sin_conexion' };
   }
-  if (!configuracion[forma]) return { ok: false, error: 'no_disponible' };
+  if (!configuracion[forma === 'recordada' ? 'google' : forma]) return { ok: false, error: 'no_disponible' };
 
   if (forma === 'local') {
     try {
-      const respuesta = await fetch(`${servidor}/auth/local`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-assistantpro': '1' },
-        body: JSON.stringify({ dispositivo: nombreDelEquipo(), plataforma: plataformaActual() }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      const datos = (await respuesta.json()) as { token?: string; error?: { codigo?: string } };
-      if (!respuesta.ok || !datos.token) return { ok: false, error: datos.error?.codigo ?? 'error_google' };
-      sesion.guardar(datos.token);
+      const { estado, datos } = await enviar(
+        '/auth/local',
+        { dispositivo: nombreDelEquipo(), plataforma: plataformaActual() },
+        { 'x-assistantpro': '1' },
+      );
+      if (estado !== 200 || typeof datos.token !== 'string') return { ok: false, error: datos.error?.codigo ?? 'error_google' };
+      sesion.guardar(datos.token, (datos.usuario as { id?: string } | undefined)?.id ?? null);
       avisarCambioDeSesion();
       return { ok: true };
     } catch {
@@ -126,29 +163,74 @@ ipcMain.handle('sesion:entrar', async (_evento, forma: unknown) => {
     }
   }
 
-  const resultado = await inicioConGoogle.entrar();
+  if (forma === 'recordada') {
+    const cuenta = typeof opciones.usuarioId === 'string' ? cuentas.buscar(servidor, opciones.usuarioId) : undefined;
+    if (!cuenta) return { ok: false, error: 'recordatorio_no_valido' };
+    try {
+      const { estado, datos } = await enviar('/auth/equipo', {
+        recordatorio: cuenta.recordatorio,
+        dispositivo: nombreDelEquipo(),
+        plataforma: plataformaActual(),
+      });
+      if (estado === 401 || estado === 400) {
+        // Olvidado, caducado o cerrado desde otro equipo: hay que volver a pasar por Google.
+        cuentas.quitar(servidor, cuenta.usuarioId);
+        return { ok: false, error: 'recordatorio_no_valido' };
+      }
+      if (estado !== 200 || typeof datos.token !== 'string' || typeof datos.recordatorio !== 'string') {
+        return { ok: false, error: datos.error?.codigo ?? 'error_google' };
+      }
+      const usuario = datos.usuario as { id: string; email: string; nombre: string | null; fotoUrl: string | null };
+      cuentas.guardar({ usuarioId: usuario.id, email: usuario.email, nombre: usuario.nombre, fotoUrl: usuario.fotoUrl, recordatorio: datos.recordatorio, servidor });
+      sesion.guardar(datos.token, usuario.id);
+      avisarCambioDeSesion();
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'sin_conexion' };
+    }
+  }
+
+  const resultado = await inicioConGoogle.entrar({ permisos: opciones.permisos === true });
   if (!resultado.ok) return resultado;
-  sesion.guardar(resultado.token);
+  const { usuario, recordatorio } = resultado;
+  // Si este equipo ya recordaba esa cuenta, la clave antigua se olvida: queda solo la nueva.
+  const anterior = cuentas.buscar(servidor, usuario.id);
+  if (anterior && anterior.recordatorio !== recordatorio) olvidarCuenta(usuario.id);
+  if (recordatorio) {
+    cuentas.guardar({ usuarioId: usuario.id, email: usuario.email, nombre: usuario.nombre, fotoUrl: usuario.fotoUrl, recordatorio, servidor });
+  }
+  sesion.guardar(resultado.token, usuario.id);
   avisarCambioDeSesion();
   return { ok: true };
 });
 
 ipcMain.handle('sesion:cancelar', () => inicioConGoogle.cancelar());
 
-ipcMain.handle('sesion:salir', async () => {
+/** Cerrar sesión. El equipo sigue recordando la cuenta, salvo que se pida olvidarla. */
+ipcMain.handle('sesion:salir', async (_evento, olvidar: unknown) => {
   const token = sesion.leer();
+  const usuarioId = sesion.usuarioId();
   if (token) {
     try {
       await fetch(`${servidor}/auth/salir`, {
         method: 'POST',
-        headers: { authorization: `Bearer ${token}` },
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ olvidar: olvidar === true }),
+        redirect: 'error',
         signal: AbortSignal.timeout(5000),
       });
     } catch {
       // Sin conexión: la sesión se borra aquí igualmente y caducará en el servidor.
     }
   }
+  if (olvidar === true && usuarioId) cuentas.quitar(servidor, usuarioId);
   sesion.borrar();
+  avisarCambioDeSesion();
+});
+
+/** Olvidar una cuenta desde la pantalla de entrada. */
+ipcMain.handle('sesion:olvidar', (_evento, usuarioId: unknown) => {
+  if (typeof usuarioId === 'string') olvidarCuenta(usuarioId);
   avisarCambioDeSesion();
 });
 
@@ -231,6 +313,7 @@ async function esperarServidor(limiteMs = 20_000): Promise<void> {
 
 void app.whenReady().then(async () => {
   sesion = crearAlmacenSesion();
+  cuentas = crearAlmacenCuentas();
   // La app no necesita cámara, micrófono, ubicación ni notificaciones del navegador: se niegan todos
   // los permisos salvo copiar al portapapeles (para el mensaje de invitación).
   session.defaultSession.setPermissionRequestHandler((_contenido, permiso, responder) =>
