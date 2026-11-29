@@ -8,6 +8,7 @@ import type {
   HabitoConEstadisticas,
   HabitoCrear,
   HabitoEditar,
+  Idioma,
   Interes,
   InteresCrear,
   InteresEditar,
@@ -256,12 +257,48 @@ export function useBorrarHabito() {
 
 // ── Noticias ─────────────────────────────────────────────
 
-export function useNoticias(idioma: 'todos' | 'es' | 'en', interes?: string) {
-  const parametros = new URLSearchParams({ idioma, ...(interes ? { interes } : {}) });
+/** El feed de noticias de tus temas, en tus idiomas (o de un solo tema). */
+export function useNoticias(interes?: string) {
+  const parametros = new URLSearchParams({ limite: '90', ...(interes ? { interes } : {}) });
   return useQuery({
-    queryKey: ['noticias', idioma, interes ?? null],
+    queryKey: ['noticias', interes ?? null],
     queryFn: () => llamar<FeedNoticias>('GET', `/noticias?${parametros}`),
     staleTime: 5 * 60_000,
+  });
+}
+
+/** "No me interesa": el servidor la apunta y no vuelve a salir. La página decide cuándo quitarla de la vista. */
+export function useDescartarNoticia() {
+  const alFallar = useAlFallar('noticias');
+  return useMutation({
+    mutationFn: (id: string) => llamar<null>('POST', '/noticias/descartadas', { id }),
+    onError: alFallar,
+  });
+}
+
+export function useDeshacerDescarte() {
+  const cliente = useQueryClient();
+  const alFallar = useAlFallar('noticias');
+  return useMutation({
+    mutationFn: (id: string) => llamar<null>('DELETE', `/noticias/descartadas/${id}`),
+    onSuccess: () => invalidar(cliente, 'noticias'),
+    onError: alFallar,
+  });
+}
+
+/** Tus idiomas de noticias. Los temas se traducen a los nuevos en segundo plano. */
+export function useGuardarIdiomas() {
+  const cliente = useQueryClient();
+  const alFallar = useAlFallar('ajustes');
+  return useMutation({
+    mutationFn: (idiomasNoticias: Idioma[]) => llamar<Ajustes>('PATCH', '/ajustes', { idiomasNoticias }),
+    onSuccess: (ajustes) => {
+      cliente.setQueryData(['ajustes'], ajustes);
+      void invalidar(cliente, 'noticias');
+      // Las traducciones tardan un poco: se vuelven a pedir los temas después.
+      setTimeout(() => void invalidar(cliente, 'intereses'), 4000);
+    },
+    onError: alFallar,
   });
 }
 

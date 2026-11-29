@@ -8,12 +8,14 @@ import { ID_PROPIETARIO } from '../db/schema';
 import { restablecerDemo } from '../demo/cargar';
 import { ErrorApi } from '../errores';
 import type { Sincronizador } from '../google/calendario';
+import { programarTraducciones } from '../intereses/servicio';
+import type { Traducir } from '../noticias/traductor';
 import type { Limite } from '../limites';
 import { validar } from '../validar';
 
 /** Captura rápida, ajustes y datos de demostración. */
 export const rutasVarias =
-  (db: BaseDeDatos, limite: Limite, sincronizador?: Sincronizador): FastifyPluginAsync =>
+  (db: BaseDeDatos, limite: Limite, sincronizador?: Sincronizador, traducir?: Traducir): FastifyPluginAsync =>
   async (app) => {
     app.post('/captura', async (peticion, respuesta) => {
       const { texto } = validar(CapturaSchema, peticion.body);
@@ -27,7 +29,11 @@ export const rutasVarias =
 
     app.patch('/ajustes', async (peticion) => {
       const datos = validar(AjustesEditarSchema, peticion.body);
-      return editarAjustes(db, contextoDe(peticion), datos);
+      const contexto = contextoDe(peticion);
+      const ajustes = await editarAjustes(db, contexto, datos);
+      // Al añadir un idioma, los temas se traducen a él en segundo plano.
+      if (datos.idiomasNoticias && traducir) programarTraducciones(db, contexto, traducir);
+      return ajustes;
     });
 
     // Vuelve a cargar los datos de ejemplo de la demo del modo local. Solo la demo: en una cuenta de

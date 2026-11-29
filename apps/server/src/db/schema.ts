@@ -16,6 +16,7 @@ import {
 import type {
   CategoriaCita,
   Color,
+  Consultas,
   IconoHabito,
   Operacion,
   Prioridad,
@@ -268,13 +269,28 @@ export const intereses = pgTable(
   {
     ...camposSincronizados(),
     nombre: text('nombre').notNull(),
-    consultaEs: text('consulta_es'),
-    consultaEn: text('consulta_en'),
+    /** Qué se busca en cada uno de tus idiomas (al crear el tema, su nombre traducido). */
+    consultas: jsonb('consultas').$type<Consultas>().notNull().default({}),
     color: text('color').$type<Color>().notNull().default('azul'),
     activo: boolean('activo').notNull().default(true),
     orden: integer('orden').notNull().default(0),
   },
   (t) => [index('intereses_usuario_idx').on(t.usuarioId)],
+);
+
+/**
+ * Noticias que el usuario ha quitado de su feed ("No me interesa"), para que no vuelvan a salir.
+ * Solo vive en el servidor; se olvidan a los 30 días (para entonces la noticia ya no sale).
+ */
+export const noticiasDescartadas = pgTable(
+  'noticias_descartadas',
+  {
+    usuarioId: duenio(),
+    /** Huella del enlace de la noticia (16 cifras hexadecimales). */
+    noticiaId: text('noticia_id').notNull(),
+    descartadaEn: marcaDeTiempo('descartada_en').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.usuarioId, t.noticiaId] }), index('noticias_descartadas_fecha_idx').on(t.descartadaEn)],
 );
 
 /** Puntos de experiencia ganados con cada acción (gamificación). Solo vive en el servidor. */

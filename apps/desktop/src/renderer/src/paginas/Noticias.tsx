@@ -1,40 +1,61 @@
-import { useState } from 'react';
-import { ArrowUpRight, Newspaper, Plus, RefreshCw, SlidersHorizontal, Trash2, WifiOff } from 'lucide-react';
-import { COLORES, type Color, type Interes, type Noticia } from '@asistente/shared';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowUpRight, Check, Languages, Loader2, Newspaper, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, Undo2, WifiOff, X } from 'lucide-react';
+import { IDIOMAS, MAX_IDIOMAS, NOMBRE_IDIOMA, type Idioma, type Interes, type Noticia } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
-import { Boton, Campo, Cargando, Modal, Pildora, Segmentado, unir, Vacio } from '@/componentes/ui';
+import { Boton, Cargando, Modal, Pildora, unir, Vacio } from '@/componentes/ui';
 import { abrirEnlace } from '@/lib/api';
 import { COLOR } from '@/lib/colores';
-import { useBorrarInteres, useCrearInteres, useEditarInteres, useIntereses, useNoticias } from '@/lib/consultas';
+import {
+  useAjustes,
+  useBorrarInteres,
+  useCrearInteres,
+  useDescartarNoticia,
+  useDeshacerDescarte,
+  useEditarInteres,
+  useGuardarIdiomas,
+  useIntereses,
+  useNoticias,
+} from '@/lib/consultas';
 import { conMayuscula, haceTiempo, hora } from '@/lib/formato';
 
-type Idioma = 'todos' | 'es' | 'en';
+/** Noticias que se ven al principio y cuántas más con "Ver más". */
+const AL_PRINCIPIO = 15;
+const POR_TANDA = 12;
+/** Lo que dura el hueco con "Deshacer" antes de que entre la siguiente noticia. */
+const SEGUNDOS_DESHACER = 6;
 
 export function Noticias({ onCapturar }: PropsPagina) {
-  const [idioma, setIdioma] = useState<Idioma>('todos');
   const [interes, setInteres] = useState<string | null>(null);
-  const [gestionar, setGestionar] = useState(false);
-  const { data: feed, isLoading, refetch, isFetching } = useNoticias(idioma, interes ?? undefined);
+  const [panel, setPanel] = useState(false);
+  const [cuantas, setCuantas] = useState(AL_PRINCIPIO);
+  const { data: feed, isLoading, refetch, isFetching } = useNoticias(interes ?? undefined);
   const { data: intereses } = useIntereses();
+  const { data: ajustes } = useAjustes();
   const activos = (intereses ?? []).filter((tema) => tema.activo);
+  const idiomas = feed?.idiomas ?? ajustes?.idiomasNoticias ?? [];
 
-  const [destacada, ...resto] = feed?.noticias ?? [];
+  const { visibles, quitadas, quitar, deshacer } = useFeed(feed?.noticias ?? []);
+  const enVista = visibles.slice(0, cuantas);
+  const [portada, ...resto] = enVista;
+  const laterales = resto.slice(0, 2);
+  const rejilla = resto.slice(2);
+  const quedanMas = visibles.length > cuantas;
 
   return (
     <>
       <Cabecera
         titulo="Noticias"
-        subtitulo="Lo que pasa en los temas que te importan, en español y en inglés."
+        subtitulo="Lo que pasa en tus temas, en tus idiomas. Si algo no te interesa, quítalo y sale otra."
         onCapturar={onCapturar}
         acciones={
-          <Boton onClick={() => setGestionar(true)}>
-            <SlidersHorizontal className="size-4" /> Mis temas
+          <Boton onClick={() => setPanel(true)}>
+            <SlidersHorizontal className="size-4" /> Temas e idiomas
           </Boton>
         }
       />
 
-      <div className="px-10">
+      <div className="px-10 pb-12">
         <div className="mb-6 flex animate-aparecer flex-wrap items-center gap-3">
           <div className="flex flex-wrap gap-2">
             <BotonTema activo={interes === null} onClick={() => setInteres(null)} color="#f4efe6">
@@ -48,9 +69,15 @@ export function Noticias({ onCapturar }: PropsPagina) {
             ))}
           </div>
           <div className="ml-auto flex items-center gap-3">
-            {feed && (
-              <span className="text-[12.5px] text-tinta-3">Actualizado a las {hora(feed.actualizadoEn)}</span>
-            )}
+            <button
+              onClick={() => setPanel(true)}
+              className="flex h-10 items-center gap-2 rounded-xl border border-borde bg-panel px-3 text-[12.5px] text-tinta-2 transition hover:text-tinta"
+              title="Tus idiomas"
+            >
+              <Languages className="size-4 text-tinta-3" />
+              {idiomas.map((idioma) => idioma.toUpperCase()).join(' · ') || '…'}
+            </button>
+            {feed && <span className="text-[12.5px] text-tinta-3">Actualizado a las {hora(feed.actualizadoEn)}</span>}
             <button
               onClick={() => void refetch()}
               className="grid size-10 place-items-center rounded-xl border border-borde bg-panel text-tinta-2 hover:text-tinta"
@@ -58,54 +85,301 @@ export function Noticias({ onCapturar }: PropsPagina) {
             >
               <RefreshCw className={unir('size-4', isFetching && 'animate-spin')} />
             </button>
-            <Segmentado<Idioma>
-              valor={idioma}
-              onCambiar={setIdioma}
-              opciones={[
-                { valor: 'todos', texto: 'Todos' },
-                { valor: 'es', texto: 'Español' },
-                { valor: 'en', texto: 'English' },
-              ]}
-            />
           </div>
         </div>
 
         {feed?.origen === 'ejemplo' && (
           <div className="mb-5 flex items-center gap-3 rounded-2xl border border-acento/25 bg-acento/8 px-5 py-3.5 text-[13.5px] text-tinta-2">
             <WifiOff className="size-4 text-acento" />
-            No hay conexión con el servicio de noticias, así que ves titulares de ejemplo. Con internet aparecerán las noticias reales.
+            No hay conexión con el servicio de noticias, así que ves titulares de ejemplo. Con internet aparecerán las noticias reales, con su foto.
           </div>
         )}
 
         {isLoading ? (
           <div className="grid grid-cols-3 gap-5">
-            <Cargando filas={2} alto={200} />
-            <Cargando filas={2} alto={200} />
-            <Cargando filas={2} alto={200} />
+            <div className="col-span-2">
+              <Cargando filas={1} alto={440} />
+            </div>
+            <Cargando filas={2} alto={210} />
+            <Cargando filas={1} alto={330} />
+            <Cargando filas={1} alto={330} />
+            <Cargando filas={1} alto={330} />
           </div>
-        ) : !destacada ? (
+        ) : !portada ? (
           <div className="tarjeta">
             <Vacio
               icono={<Newspaper className="size-6" />}
-              titulo="No hay noticias"
-              texto="Activa algún tema o añade uno nuevo para ver noticias."
-              accion={<Boton onClick={() => setGestionar(true)}>Elegir temas</Boton>}
+              titulo={activos.length === 0 ? 'Aún no tienes temas' : 'No hay más noticias por ahora'}
+              texto={
+                activos.length === 0
+                  ? 'Escribe lo que te interesa (por ejemplo, Fórmula 1 o energía solar) y verás sus noticias en tus idiomas.'
+                  : 'Has visto todo lo nuevo de tus temas. Vuelve en un rato o añade otro tema.'
+              }
+              accion={<Boton onClick={() => setPanel(true)}>{activos.length === 0 ? 'Añadir temas' : 'Temas e idiomas'}</Boton>}
             />
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-5">
-            <TarjetaNoticia noticia={destacada} destacada />
-            {resto.map((noticia, i) => (
-              <TarjetaNoticia key={noticia.id} noticia={noticia} retraso={Math.min(i, 12) * 30} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-3 gap-5">
+              <Ranura noticia={portada} quitada={quitadas} onDeshacer={deshacer} className="col-span-2 row-span-2">
+                <Portada noticia={portada} onQuitar={quitar} />
+              </Ranura>
+              {laterales.map((noticia) => (
+                <Ranura key={noticia.id} noticia={noticia} quitada={quitadas} onDeshacer={deshacer}>
+                  <Lateral noticia={noticia} onQuitar={quitar} />
+                </Ranura>
+              ))}
+              {rejilla.map((noticia, i) => (
+                <Ranura key={noticia.id} noticia={noticia} quitada={quitadas} onDeshacer={deshacer}>
+                  <Tarjeta noticia={noticia} onQuitar={quitar} retraso={Math.min(i, 9) * 35} />
+                </Ranura>
+              ))}
+            </div>
+            <div className="mt-8 flex justify-center">
+              {quedanMas ? (
+                <Boton onClick={() => setCuantas((n) => n + POR_TANDA)}>Ver más noticias</Boton>
+              ) : (
+                <p className="text-[13px] text-tinta-3">
+                  Eso es todo por ahora.{' '}
+                  <button onClick={() => void refetch()} className="text-tinta-2 underline-offset-2 hover:text-tinta hover:underline">
+                    Buscar más
+                  </button>
+                </p>
+              )}
+            </div>
+          </>
         )}
       </div>
 
-      <Modal abierto={gestionar} onCerrar={() => setGestionar(false)} titulo="Mis temas" ancho={640}>
-        <GestorTemas intereses={intereses ?? []} />
+      <Modal abierto={panel} onCerrar={() => setPanel(false)} titulo="Temas e idiomas" ancho={720}>
+        <PanelTemas intereses={intereses ?? []} idiomas={ajustes?.idiomasNoticias ?? idiomas} />
       </Modal>
     </>
+  );
+}
+
+/**
+ * Lo que se ve del feed. Al quitar una noticia, su hueco enseña "Deshacer" unos segundos y luego
+ * entra la siguiente. El servidor ya la ha apuntado: al recargar no vuelve.
+ */
+function useFeed(noticias: Noticia[]) {
+  const [quitadas, setQuitadas] = useState<Record<string, number>>({});
+  const [ahora, setAhora] = useState(() => Date.now());
+  const descartar = useDescartarNoticia();
+  const deshacerDescarte = useDeshacerDescarte();
+
+  const hayHuecos = Object.values(quitadas).some((cuando) => ahora - cuando < SEGUNDOS_DESHACER * 1000);
+  useEffect(() => {
+    if (!hayHuecos) return;
+    const reloj = setInterval(() => setAhora(Date.now()), 500);
+    return () => clearInterval(reloj);
+  }, [hayHuecos]);
+
+  const visibles = useMemo(
+    () => noticias.filter((noticia) => !(noticia.id in quitadas) || ahora - quitadas[noticia.id]! < SEGUNDOS_DESHACER * 1000),
+    [noticias, quitadas, ahora],
+  );
+
+  return {
+    visibles,
+    /** Ids en su hueco de "Deshacer". */
+    quitadas: new Set(Object.keys(quitadas).filter((id) => ahora - quitadas[id]! < SEGUNDOS_DESHACER * 1000)),
+    quitar: (noticia: Noticia) => {
+      const cuando = Date.now();
+      setAhora(cuando);
+      setQuitadas((actuales) => ({ ...actuales, [noticia.id]: cuando }));
+      descartar.mutate(noticia.id);
+    },
+    deshacer: (noticia: Noticia) => {
+      setQuitadas(({ [noticia.id]: _, ...resto }) => resto);
+      deshacerDescarte.mutate(noticia.id);
+    },
+  };
+}
+
+/** El sitio de una noticia en el feed: la noticia, o el hueco con "Deshacer" si se acaba de quitar. */
+function Ranura({
+  noticia,
+  quitada,
+  onDeshacer,
+  className,
+  children,
+}: {
+  noticia: Noticia;
+  quitada: Set<string>;
+  onDeshacer: (noticia: Noticia) => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  if (!quitada.has(noticia.id)) return <div className={unir('min-w-0', className)}>{children}</div>;
+  return (
+    <div className={unir('flex min-h-[160px] animate-aparecer items-center justify-center rounded-[22px] border border-dashed border-borde p-6', className)}>
+      <div className="text-center">
+        <p className="text-[13.5px] text-tinta-2">Quitada. No volverá a salir.</p>
+        <p className="mt-1 line-clamp-1 max-w-[340px] text-[12px] text-tinta-3">{noticia.titulo}</p>
+        <button
+          onClick={() => onDeshacer(noticia)}
+          className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-borde bg-panel px-3 py-1.5 text-[12.5px] font-medium text-tinta-2 transition hover:text-tinta"
+        >
+          <Undo2 className="size-3.5" /> Deshacer
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function BotonQuitar({ noticia, onQuitar, claro = false }: { noticia: Noticia; onQuitar: (noticia: Noticia) => void; claro?: boolean }) {
+  return (
+    <button
+      onClick={(evento) => {
+        evento.stopPropagation();
+        onQuitar(noticia);
+      }}
+      title="No me interesa"
+      aria-label="No me interesa"
+      className={unir(
+        'absolute top-3 right-3 z-10 grid size-8 place-items-center rounded-full opacity-0 backdrop-blur transition group-hover:opacity-100 focus-visible:opacity-100',
+        claro ? 'bg-black/45 text-white hover:bg-black/70' : 'bg-elevado/90 text-tinta-2 hover:text-tinta',
+      )}
+    >
+      <X className="size-4" />
+    </button>
+  );
+}
+
+/** La foto de la noticia o, si no tiene (o no carga), una portada con el color de su tema. */
+function Foto({ noticia, className, grande = false }: { noticia: Noticia; className?: string; grande?: boolean }) {
+  const [fallo, setFallo] = useState(false);
+  const color = COLOR[noticia.color];
+  if (noticia.imagen && !fallo) {
+    return (
+      <img
+        src={noticia.imagen}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        draggable={false}
+        onError={() => setFallo(true)}
+        className={unir('size-full object-cover transition duration-500 group-hover:scale-[1.03]', className)}
+      />
+    );
+  }
+  return (
+    <div
+      className={unir('relative size-full overflow-hidden', className)}
+      style={{
+        background: `radial-gradient(80% 90% at 15% 10%, color-mix(in oklab, ${color} 38%, transparent), transparent 65%), radial-gradient(70% 80% at 95% 100%, color-mix(in oklab, ${color} 22%, transparent), transparent 60%), linear-gradient(160deg, #26221d, #161412)`,
+      }}
+    >
+      <div
+        className="absolute inset-0 opacity-[0.07]"
+        style={{ backgroundImage: 'repeating-linear-gradient(135deg, #fff 0 1px, transparent 1px 9px)' }}
+      />
+      <span
+        className={unir('titulo-display absolute -right-3 -bottom-8 leading-none font-semibold select-none', grande ? 'text-[220px]' : 'text-[130px]')}
+        style={{ color: `color-mix(in oklab, ${color} 30%, transparent)` }}
+      >
+        {noticia.interes.charAt(0).toUpperCase()}
+      </span>
+    </div>
+  );
+}
+
+function Meta({ noticia, claro = false }: { noticia: Noticia; claro?: boolean }) {
+  return (
+    <p className={unir('text-[12.5px]', claro ? 'text-white/70' : 'text-tinta-3')}>
+      <span className={unir('font-medium', claro ? 'text-white/90' : 'text-tinta-2')}>{noticia.fuente}</span> ·{' '}
+      {conMayuscula(haceTiempo(noticia.publicadaEn))}
+    </p>
+  );
+}
+
+function Etiquetas({ noticia, claro = false }: { noticia: Noticia; claro?: boolean }) {
+  return (
+    <div className="flex items-center gap-2">
+      <Pildora color={COLOR[noticia.color]} className={claro ? 'bg-black/40 backdrop-blur' : undefined}>
+        {noticia.interes}
+      </Pildora>
+      <span
+        className={unir(
+          'rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold',
+          claro ? 'border-white/25 bg-black/30 text-white/80 backdrop-blur' : 'border-borde text-tinta-3',
+        )}
+        title={NOMBRE_IDIOMA[noticia.idioma]}
+      >
+        {noticia.idioma.toUpperCase()}
+      </span>
+    </div>
+  );
+}
+
+/** La primera del feed: grande, con la foto de fondo. */
+function Portada({ noticia, onQuitar }: { noticia: Noticia; onQuitar: (noticia: Noticia) => void }) {
+  return (
+    <article className="group relative h-full min-h-[440px] animate-aparecer overflow-hidden rounded-[22px] border border-linea">
+      <button onClick={() => abrirEnlace(noticia.enlace)} className="absolute inset-0 text-left" aria-label={noticia.titulo}>
+        <Foto noticia={noticia} grande className="absolute inset-0" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/5" />
+        <div className="absolute inset-x-0 bottom-0 p-9">
+          <Etiquetas noticia={noticia} claro />
+          <h2 className="titulo-display mt-4 max-w-[900px] text-[36px] leading-[1.12] text-white drop-shadow transition group-hover:text-acento">
+            {noticia.titulo}
+          </h2>
+          {noticia.resumen && <p className="mt-3 line-clamp-2 max-w-[820px] text-[15px] leading-relaxed text-white/75">{noticia.resumen}</p>}
+          <div className="mt-4 flex items-center gap-2">
+            <Meta noticia={noticia} claro />
+            <ArrowUpRight className="size-4 text-white/60 opacity-0 transition group-hover:opacity-100" />
+          </div>
+        </div>
+      </button>
+      <BotonQuitar noticia={noticia} onQuitar={onQuitar} claro />
+    </article>
+  );
+}
+
+/** Las dos que acompañan a la portada: foto de fondo, más pequeñas. */
+function Lateral({ noticia, onQuitar }: { noticia: Noticia; onQuitar: (noticia: Noticia) => void }) {
+  return (
+    <article className="group relative h-full min-h-[210px] animate-aparecer overflow-hidden rounded-[22px] border border-linea">
+      <button onClick={() => abrirEnlace(noticia.enlace)} className="absolute inset-0 text-left" aria-label={noticia.titulo}>
+        <Foto noticia={noticia} className="absolute inset-0" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 p-6">
+          <Etiquetas noticia={noticia} claro />
+          <h3 className="titulo-display mt-3 line-clamp-3 text-[19px] leading-snug text-white transition group-hover:text-acento">{noticia.titulo}</h3>
+          <div className="mt-2">
+            <Meta noticia={noticia} claro />
+          </div>
+        </div>
+      </button>
+      <BotonQuitar noticia={noticia} onQuitar={onQuitar} claro />
+    </article>
+  );
+}
+
+/** Las del resto del feed: foto arriba, titular y resumen. */
+function Tarjeta({ noticia, onQuitar, retraso }: { noticia: Noticia; onQuitar: (noticia: Noticia) => void; retraso: number }) {
+  return (
+    <article
+      className="tarjeta group relative flex h-full animate-aparecer flex-col overflow-hidden transition hover:-translate-y-0.5"
+      style={{ animationDelay: `${retraso}ms` }}
+    >
+      <button onClick={() => abrirEnlace(noticia.enlace)} className="flex h-full flex-col text-left">
+        <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-linea">
+          <Foto noticia={noticia} />
+        </div>
+        <div className="flex flex-1 flex-col p-5">
+          <Etiquetas noticia={noticia} />
+          <h3 className="titulo-display mt-3 line-clamp-3 text-[18px] leading-snug transition group-hover:text-acento">{noticia.titulo}</h3>
+          {noticia.resumen && <p className="mt-2 line-clamp-2 text-[13.5px] leading-relaxed text-tinta-3">{noticia.resumen}</p>}
+          <div className="mt-auto pt-4">
+            <Meta noticia={noticia} />
+          </div>
+        </div>
+      </button>
+      <BotonQuitar noticia={noticia} onQuitar={onQuitar} claro />
+    </article>
   );
 }
 
@@ -121,116 +395,174 @@ function BotonTema({ activo, onClick, color, children }: { activo: boolean; onCl
   );
 }
 
-function TarjetaNoticia({ noticia, destacada = false, retraso = 0 }: { noticia: Noticia; destacada?: boolean; retraso?: number }) {
-  const color = COLOR[noticia.color];
+/** Tus idiomas y tus temas, en un solo sitio. */
+function PanelTemas({ intereses, idiomas }: { intereses: Interes[]; idiomas: Idioma[] }) {
   return (
-    <button
-      onClick={() => abrirEnlace(noticia.enlace)}
-      className={unir(
-        'tarjeta group relative flex animate-aparecer flex-col overflow-hidden p-6 text-left transition hover:-translate-y-0.5 hover:border-borde',
-        destacada ? 'col-span-2 row-span-2 min-h-[380px] justify-end p-9' : 'min-h-[190px]',
-      )}
-      style={{
-        animationDelay: `${retraso}ms`,
-        ...(destacada
-          ? { background: `radial-gradient(90% 80% at 0% 0%, color-mix(in oklab, ${color} 24%, transparent), transparent 60%), linear-gradient(160deg, #23201c, #171513)` }
-          : {}),
-      }}
-    >
-      <div className={unir('flex items-center gap-2', destacada && 'mb-auto')}>
-        <Pildora color={color}>{noticia.interes}</Pildora>
-        <span className="rounded-md border border-borde px-1.5 py-0.5 text-[10.5px] font-semibold text-tinta-3">{noticia.idioma.toUpperCase()}</span>
-        <ArrowUpRight className="ml-auto size-4 text-tinta-3 opacity-0 transition group-hover:opacity-100" />
-      </div>
-      <p
-        className={unir(
-          'titulo-display transition group-hover:text-acento',
-          destacada ? 'mt-10 text-[36px] leading-[1.15]' : 'mt-4 line-clamp-3 text-[18px] leading-snug',
-        )}
-      >
-        {noticia.titulo}
-      </p>
-      <p className={unir('text-[12.5px] text-tinta-3', destacada ? 'mt-5' : 'mt-auto pt-4')}>
-        <span className="font-medium text-tinta-2">{noticia.fuente}</span> · {conMayuscula(haceTiempo(noticia.publicadaEn))}
-      </p>
-    </button>
+    <div className="flex flex-col gap-7">
+      <TusIdiomas idiomas={idiomas} />
+      <TusTemas intereses={intereses} idiomas={idiomas} />
+    </div>
   );
 }
 
-function GestorTemas({ intereses }: { intereses: Interes[] }) {
-  const crear = useCrearInteres();
-  const editar = useEditarInteres();
-  const borrar = useBorrarInteres();
-  const [nombre, setNombre] = useState('');
-  const [consultaEs, setConsultaEs] = useState('');
-  const [consultaEn, setConsultaEn] = useState('');
-  const [color, setColor] = useState<Color>('azul');
+function TusIdiomas({ idiomas }: { idiomas: Idioma[] }) {
+  const guardar = useGuardarIdiomas();
+  const [elegidos, setElegidos] = useState<Idioma[]>(idiomas);
+  useEffect(() => setElegidos(idiomas), [idiomas]);
 
-  const anadir = () => {
-    if (!nombre.trim() || (!consultaEs.trim() && !consultaEn.trim())) return;
-    crear.mutate({ nombre: nombre.trim(), consultaEs: consultaEs.trim() || null, consultaEn: consultaEn.trim() || null, color, activo: true });
-    setNombre('');
-    setConsultaEs('');
-    setConsultaEn('');
+  const cambiar = (idioma: Idioma) => {
+    const siguientes = elegidos.includes(idioma) ? elegidos.filter((otro) => otro !== idioma) : [...elegidos, idioma];
+    if (siguientes.length === 0 || siguientes.length > MAX_IDIOMAS) return;
+    setElegidos(siguientes);
+    guardar.mutate(siguientes);
   };
 
   return (
-    <div>
-      <p className="text-[13.5px] text-tinta-2">
-        Elige qué te interesa y qué no. Cada tema busca noticias en español, en inglés o en los dos.
+    <section>
+      <h3 className="text-[14px] font-semibold">Tus idiomas</h3>
+      <p className="mt-1 text-[13px] text-tinta-2">
+        Las noticias de tus temas salen en todos estos idiomas. Como mucho {MAX_IDIOMAS}. Al añadir uno, tus temas se traducen solos.
       </p>
-      <ul className="mt-5 flex flex-col gap-2">
-        {intereses.map((tema) => (
-          <li key={tema.id} className="flex items-center gap-3 rounded-2xl border border-linea bg-fondo/50 px-4 py-3">
-            <span className="size-2.5 rounded-full" style={{ background: COLOR[tema.color] }} />
-            <div className="min-w-0 flex-1">
-              <p className={unir('text-[14px] font-medium', !tema.activo && 'text-tinta-3 line-through')}>{tema.nombre}</p>
-              <p className="truncate text-[12px] text-tinta-3">
-                {[tema.consultaEs && `ES: ${tema.consultaEs}`, tema.consultaEn && `EN: ${tema.consultaEn}`].filter(Boolean).join(' · ')}
-              </p>
-            </div>
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        {IDIOMAS.map((idioma) => {
+          const elegido = elegidos.includes(idioma);
+          const bloqueado = (!elegido && elegidos.length >= MAX_IDIOMAS) || (elegido && elegidos.length === 1);
+          return (
             <button
-              onClick={() => editar.mutate({ id: tema.id, activo: !tema.activo })}
-              className={unir('relative h-6 w-11 rounded-full transition', tema.activo ? 'bg-acento' : 'bg-hover')}
-              aria-label={tema.activo ? 'Desactivar' : 'Activar'}
+              key={idioma}
+              onClick={() => cambiar(idioma)}
+              disabled={bloqueado}
+              className={unir(
+                'flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition disabled:cursor-not-allowed',
+                elegido ? 'border-acento/50 bg-acento/10' : 'border-borde bg-panel hover:border-tinta-3 disabled:opacity-40',
+              )}
             >
-              <span className={unir('absolute top-1 size-4 rounded-full bg-tinta transition-all', tema.activo ? 'left-6' : 'left-1')} />
+              <span
+                className={unir(
+                  'grid size-7 place-items-center rounded-lg text-[11px] font-bold',
+                  elegido ? 'bg-acento text-fondo' : 'bg-elevado text-tinta-3',
+                )}
+              >
+                {elegido ? <Check className="size-3.5" /> : idioma.toUpperCase()}
+              </span>
+              <span className="text-[13.5px] font-medium">{NOMBRE_IDIOMA[idioma]}</span>
             </button>
-            <button onClick={() => borrar.mutate(tema.id)} className="rounded-lg p-2 text-tinta-3 hover:bg-hover hover:text-peligro" title="Borrar tema">
-              <Trash2 className="size-4" />
-            </button>
-          </li>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function TusTemas({ intereses, idiomas }: { intereses: Interes[]; idiomas: Idioma[] }) {
+  const crear = useCrearInteres();
+  const [nombre, setNombre] = useState('');
+
+  const anadir = () => {
+    const texto = nombre.trim();
+    if (!texto || crear.isPending) return;
+    crear.mutate({ nombre: texto, activo: true }, { onSuccess: () => setNombre('') });
+  };
+
+  return (
+    <section>
+      <h3 className="text-[14px] font-semibold">Tus temas</h3>
+      <p className="mt-1 text-[13px] text-tinta-2">Escribe lo que te interesa, como lo dirías tú. Se busca en cada uno de tus idiomas.</p>
+      <form
+        className="mt-4 flex gap-2"
+        onSubmit={(evento) => {
+          evento.preventDefault();
+          anadir();
+        }}
+      >
+        <input
+          value={nombre}
+          onChange={(evento) => setNombre(evento.target.value)}
+          placeholder="Fórmula 1, energía solar, Apple, cine español…"
+          maxLength={60}
+          className="entrada flex-1"
+        />
+        <Boton variante="primario" type="submit" disabled={!nombre.trim() || crear.isPending}>
+          {crear.isPending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+          {crear.isPending ? 'Traduciendo…' : 'Añadir'}
+        </Boton>
+      </form>
+
+      <ul className="mt-4 flex flex-col gap-2">
+        {intereses.map((tema) => (
+          <FilaTema key={tema.id} tema={tema} idiomas={idiomas} />
         ))}
       </ul>
+    </section>
+  );
+}
 
-      <div className="mt-6 rounded-2xl border border-dashed border-borde p-5">
-        <p className="mb-4 text-[13px] font-semibold">Añadir un tema</p>
-        <div className="grid grid-cols-3 gap-3">
-          <Campo etiqueta="Nombre">
-            <input value={nombre} onChange={(evento) => setNombre(evento.target.value)} placeholder="Energía" className="entrada w-full" />
-          </Campo>
-          <Campo etiqueta="Buscar en español">
-            <input value={consultaEs} onChange={(evento) => setConsultaEs(evento.target.value)} placeholder="energías renovables" className="entrada w-full" />
-          </Campo>
-          <Campo etiqueta="Buscar en inglés">
-            <input value={consultaEn} onChange={(evento) => setConsultaEn(evento.target.value)} placeholder="renewable energy" className="entrada w-full" />
-          </Campo>
+function FilaTema({ tema, idiomas }: { tema: Interes; idiomas: Idioma[] }) {
+  const editar = useEditarInteres();
+  const borrar = useBorrarInteres();
+  const [editando, setEditando] = useState(false);
+  const [borrador, setBorrador] = useState<Partial<Record<Idioma, string>>>({});
+
+  const empezar = () => {
+    setBorrador(Object.fromEntries(idiomas.map((idioma) => [idioma, tema.consultas[idioma] ?? tema.nombre])));
+    setEditando(true);
+  };
+  const guardar = () => {
+    const consultas = Object.fromEntries(Object.entries(borrador).filter(([, texto]) => texto?.trim()).map(([idioma, texto]) => [idioma, texto!.trim()]));
+    editar.mutate({ id: tema.id, consultas: { ...tema.consultas, ...consultas } }, { onSuccess: () => setEditando(false) });
+  };
+
+  return (
+    <li className="rounded-2xl border border-linea bg-fondo/50 px-4 py-3">
+      <div className="flex items-center gap-3">
+        <span className="size-2.5 shrink-0 rounded-full" style={{ background: COLOR[tema.color] }} />
+        <div className="min-w-0 flex-1">
+          <p className={unir('text-[14px] font-medium', !tema.activo && 'text-tinta-3 line-through')}>{tema.nombre}</p>
+          <p className="truncate text-[12px] text-tinta-3">
+            {idiomas.map((idioma) => `${idioma.toUpperCase()}: ${tema.consultas[idioma] ?? `${tema.nombre} (traduciendo…)`}`).join(' · ')}
+          </p>
         </div>
-        <div className="mt-4 flex items-center gap-2.5">
-          {COLORES.map((valor) => (
-            <button
-              key={valor}
-              onClick={() => setColor(valor)}
-              className="size-6 rounded-full"
-              style={{ background: COLOR[valor], boxShadow: color === valor ? `0 0 0 2px #1a1816, 0 0 0 4px ${COLOR[valor]}` : undefined }}
-              aria-label={valor}
-            />
-          ))}
-          <Boton variante="primario" tamano="pequeno" className="ml-auto" onClick={anadir} disabled={!nombre.trim() || (!consultaEs.trim() && !consultaEn.trim())}>
-            <Plus className="size-4" /> Añadir tema
-          </Boton>
-        </div>
+        <button onClick={empezar} className="rounded-lg p-2 text-tinta-3 hover:bg-hover hover:text-tinta" title="Cambiar qué se busca en cada idioma">
+          <Pencil className="size-4" />
+        </button>
+        <button
+          onClick={() => editar.mutate({ id: tema.id, activo: !tema.activo })}
+          className={unir('relative h-6 w-11 shrink-0 rounded-full transition', tema.activo ? 'bg-acento' : 'bg-hover')}
+          aria-label={tema.activo ? 'Desactivar' : 'Activar'}
+          title={tema.activo ? 'Desactivar' : 'Activar'}
+        >
+          <span className={unir('absolute top-1 size-4 rounded-full bg-tinta transition-all', tema.activo ? 'left-6' : 'left-1')} />
+        </button>
+        <button onClick={() => borrar.mutate(tema.id)} className="rounded-lg p-2 text-tinta-3 hover:bg-hover hover:text-peligro" title="Borrar tema">
+          <Trash2 className="size-4" />
+        </button>
       </div>
-    </div>
+      {editando && (
+        <div className="mt-3 border-t border-linea pt-3">
+          <p className="mb-2 text-[12px] text-tinta-3">Qué se busca en cada idioma (por si la traducción automática no acierta):</p>
+          <div className="grid grid-cols-2 gap-2">
+            {idiomas.map((idioma) => (
+              <label key={idioma} className="flex items-center gap-2">
+                <span className="w-7 text-[11px] font-bold text-tinta-3">{idioma.toUpperCase()}</span>
+                <input
+                  value={borrador[idioma] ?? ''}
+                  onChange={(evento) => setBorrador((actual) => ({ ...actual, [idioma]: evento.target.value }))}
+                  maxLength={200}
+                  className="entrada h-9 flex-1 text-[13px]"
+                />
+              </label>
+            ))}
+          </div>
+          <div className="mt-3 flex justify-end gap-2">
+            <Boton tamano="pequeno" onClick={() => setEditando(false)}>
+              Cancelar
+            </Boton>
+            <Boton tamano="pequeno" variante="primario" onClick={guardar} disabled={editar.isPending}>
+              Guardar
+            </Boton>
+          </div>
+        </div>
+      )}
+    </li>
   );
 }

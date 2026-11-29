@@ -1,15 +1,45 @@
-import type { Color } from '@asistente/shared';
+import type { Color, Consultas } from '@asistente/shared';
 import { registrarCambio } from '../cambios/registro';
 import type { Transaccion } from '../db/conexion';
 import { intereses } from '../db/schema';
 
-/** Temas de noticias con los que empieza cada usuario (luego los cambia en "Mis temas"). */
-export const INTERESES_INICIALES: { nombre: string; consultaEs: string; consultaEn: string; color: Color }[] = [
-  { nombre: 'Inteligencia artificial', consultaEs: 'inteligencia artificial', consultaEn: 'artificial intelligence', color: 'violeta' },
-  { nombre: 'Mercados', consultaEs: 'Ibex 35 bolsa', consultaEn: 'stock market', color: 'verde' },
-  { nombre: 'Tecnología', consultaEs: 'tecnología', consultaEn: 'technology', color: 'azul' },
-  { nombre: 'Economía', consultaEs: 'economía España', consultaEn: 'global economy', color: 'ambar' },
-  { nombre: 'Ciencia', consultaEs: 'ciencia', consultaEn: 'science', color: 'turquesa' },
+/**
+ * Temas de noticias con los que empieza cada usuario (luego los cambia en "Tus temas"). Traen ya
+ * su búsqueda en cada idioma, para que funcionen sin conexión con el traductor.
+ */
+export const INTERESES_INICIALES: { nombre: string; consultas: Consultas; color: Color }[] = [
+  {
+    nombre: 'Inteligencia artificial',
+    consultas: {
+      es: 'inteligencia artificial',
+      en: 'artificial intelligence',
+      fr: 'intelligence artificielle',
+      de: 'künstliche Intelligenz',
+      it: 'intelligenza artificiale',
+      pt: 'inteligência artificial',
+    },
+    color: 'violeta',
+  },
+  {
+    nombre: 'Mercados',
+    consultas: { es: 'Ibex 35 bolsa', en: 'stock market', fr: 'bourse CAC 40', de: 'DAX Börse', it: 'Borsa FTSE MIB', pt: 'bolsa PSI' },
+    color: 'verde',
+  },
+  {
+    nombre: 'Tecnología',
+    consultas: { es: 'tecnología', en: 'technology', fr: 'technologie', de: 'Technologie', it: 'tecnologia', pt: 'tecnologia' },
+    color: 'azul',
+  },
+  {
+    nombre: 'Economía',
+    consultas: { es: 'economía España', en: 'global economy', fr: 'économie', de: 'Wirtschaft', it: 'economia', pt: 'economia' },
+    color: 'ambar',
+  },
+  {
+    nombre: 'Ciencia',
+    consultas: { es: 'ciencia', en: 'science', fr: 'science', de: 'Wissenschaft', it: 'scienza', pt: 'ciência' },
+    color: 'turquesa',
+  },
 ];
 
 export async function crearInteresesIniciales(tx: Transaccion, usuarioId: string): Promise<void> {

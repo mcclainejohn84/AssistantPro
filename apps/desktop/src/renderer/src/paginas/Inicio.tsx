@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, CalendarDays, Flame, ListChecks, MapPin, Newspaper, Plus, Sparkles, TrendingUp, Trophy } from 'lucide-react';
-import { fechaLocal, sumarDias, type Cita, type HabitoConEstadisticas, type Tarea } from '@asistente/shared';
+import { fechaLocal, sumarDias, type Cita, type HabitoConEstadisticas, type Noticia, type Tarea } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Anillo, GraficoXp } from '@/componentes/graficos';
 import { ICONO_HABITO, iconoDeLogro } from '@/componentes/iconos';
@@ -469,7 +469,7 @@ function HabitosDeHoy({ habitos, cargando }: { habitos: HabitoConEstadisticas[];
 }
 
 function NoticiasDestacadas() {
-  const { data: feed, isLoading } = useNoticias('todos');
+  const { data: feed, isLoading } = useNoticias();
   const [destacada, ...resto] = feed?.noticias ?? [];
   return (
     <Tarjeta
@@ -494,30 +494,40 @@ function NoticiasDestacadas() {
         <div className="grid grid-cols-[1.1fr_1fr] gap-6">
           <button
             onClick={() => abrirEnlace(destacada.enlace)}
-            className="group relative flex min-h-[260px] flex-col justify-end overflow-hidden rounded-2xl border border-linea p-6 text-left"
-            style={{
-              background: `radial-gradient(120% 90% at 0% 0%, color-mix(in oklab, ${COLOR[destacada.color]} 22%, transparent), transparent 60%), linear-gradient(160deg, #23201c, #181614)`,
-            }}
+            className="group relative flex min-h-[280px] flex-col justify-end overflow-hidden rounded-2xl border border-linea text-left"
           >
-            <div className="mb-auto flex items-center gap-2">
-              <Pildora color={COLOR[destacada.color]}>{destacada.interes}</Pildora>
-              <Pildora className="bg-elevado text-tinta-2">{destacada.idioma.toUpperCase()}</Pildora>
+            <FotoNoticia noticia={destacada} />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
+            <div className="relative p-6">
+              <div className="flex items-center gap-2">
+                <Pildora color={COLOR[destacada.color]} className="bg-black/40 backdrop-blur">
+                  {destacada.interes}
+                </Pildora>
+                <Pildora className="bg-black/40 text-white/80 backdrop-blur">{destacada.idioma.toUpperCase()}</Pildora>
+              </div>
+              <p className="titulo-display mt-3 text-[24px] leading-[1.2] text-white transition group-hover:text-acento">{destacada.titulo}</p>
+              <p className="mt-2 text-[12.5px] text-white/70">
+                {destacada.fuente} · {haceTiempo(destacada.publicadaEn)}
+              </p>
             </div>
-            <p className="titulo-display mt-8 text-[25px] leading-[1.2] transition group-hover:text-acento">{destacada.titulo}</p>
-            <p className="mt-3 text-[12.5px] text-tinta-3">
-              {destacada.fuente} · {haceTiempo(destacada.publicadaEn)}
-            </p>
           </button>
           <ul className="flex flex-col divide-y divide-linea">
-            {resto.slice(0, 5).map((noticia) => (
+            {resto.slice(0, 4).map((noticia) => (
               <li key={noticia.id}>
-                <button onClick={() => abrirEnlace(noticia.enlace)} className="group w-full py-3 text-left first:pt-0">
-                  <p className="flex items-center gap-2 text-[11.5px] text-tinta-3">
-                    <span className="size-1.5 rounded-full" style={{ background: COLOR[noticia.color] }} />
-                    {noticia.interes} · {noticia.fuente} · {conMayuscula(haceTiempo(noticia.publicadaEn))}
-                    <span className="ml-auto rounded border border-borde px-1 text-[10px]">{noticia.idioma.toUpperCase()}</span>
-                  </p>
-                  <p className="mt-1 line-clamp-2 text-[14px] leading-snug text-tinta-2 transition group-hover:text-tinta">{noticia.titulo}</p>
+                <button onClick={() => abrirEnlace(noticia.enlace)} className="group flex w-full items-center gap-3.5 py-3 text-left first:pt-0">
+                  <span className="relative size-[60px] shrink-0 overflow-hidden rounded-xl border border-linea">
+                    <FotoNoticia noticia={noticia} pequena />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2 text-[11.5px] text-tinta-3">
+                      <span className="size-1.5 rounded-full" style={{ background: COLOR[noticia.color] }} />
+                      <span className="truncate">
+                        {noticia.interes} · {noticia.fuente} · {conMayuscula(haceTiempo(noticia.publicadaEn))}
+                      </span>
+                      <span className="ml-auto rounded border border-borde px-1 text-[10px]">{noticia.idioma.toUpperCase()}</span>
+                    </span>
+                    <span className="mt-1 line-clamp-2 block text-[14px] leading-snug text-tinta-2 transition group-hover:text-tinta">{noticia.titulo}</span>
+                  </span>
                 </button>
               </li>
             ))}
@@ -525,5 +535,38 @@ function NoticiasDestacadas() {
         </div>
       )}
     </Tarjeta>
+  );
+}
+
+/** Foto de una noticia o, si no tiene, un fondo con el color de su tema. */
+function FotoNoticia({ noticia, pequena = false }: { noticia: Noticia; pequena?: boolean }) {
+  const [fallo, setFallo] = useState(false);
+  const color = COLOR[noticia.color];
+  if (noticia.imagen && !fallo) {
+    return (
+      <img
+        src={noticia.imagen}
+        alt=""
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        draggable={false}
+        onError={() => setFallo(true)}
+        className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-[1.03]"
+      />
+    );
+  }
+  return (
+    <span
+      className="absolute inset-0 grid place-items-center"
+      style={{
+        background: `radial-gradient(90% 90% at 10% 0%, color-mix(in oklab, ${color} 32%, transparent), transparent 65%), linear-gradient(160deg, #26221d, #161412)`,
+      }}
+    >
+      {pequena && (
+        <span className="titulo-display text-[22px] font-semibold" style={{ color: `color-mix(in oklab, ${color} 70%, transparent)` }}>
+          {noticia.interes.charAt(0).toUpperCase()}
+        </span>
+      )}
+    </span>
   );
 }

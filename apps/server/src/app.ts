@@ -22,6 +22,7 @@ import { crearLimite } from './limites';
 import { rutasNotas } from './notas/rutas';
 import { rutasNoticias } from './noticias/rutas';
 import { crearServicioNoticias, type ServicioNoticias } from './noticias/servicio';
+import { crearTraductor, type Traducir } from './noticias/traductor';
 import { rutasProgreso } from './progreso/rutas';
 import { rutasTareas } from './tareas/rutas';
 import { rutasVarias } from './varias/rutas';
@@ -55,6 +56,8 @@ export interface OpcionesApp {
   logger?: FastifyServerOptions['logger'];
   /** Se puede sustituir en las pruebas para no depender de internet. */
   noticias?: ServicioNoticias;
+  /** Traduce los temas de noticias a tus idiomas. */
+  traducir?: Traducir;
 }
 
 export interface AppConstruida {
@@ -76,6 +79,7 @@ export function construirApp({
   sincronizacionPeriodica = false,
   logger = false,
   noticias = crearServicioNoticias(),
+  traducir = crearTraductor(),
 }: OpcionesApp): AppConstruida {
   if (modo === 'google' && !google) throw new Error('El modo Google necesita su configuración');
   if (modo === 'local' && !entradaLocal) throw new Error('Sin Google, la entrada local es la única forma de entrar');
@@ -204,10 +208,10 @@ export function construirApp({
     await privado.register(rutasTareas(db));
     await privado.register(rutasCitas(db, sincronizador ?? undefined));
     await privado.register(rutasHabitos(db));
-    await privado.register(rutasIntereses(db));
-    await privado.register(rutasNoticias(db, noticias));
+    await privado.register(rutasIntereses(db, traducir, limite));
+    await privado.register(rutasNoticias(db, noticias, traducir, limite));
     await privado.register(rutasProgreso(db));
-    await privado.register(rutasVarias(db, limite, sincronizador ?? undefined));
+    await privado.register(rutasVarias(db, limite, sincronizador ?? undefined, traducir));
     await privado.register(rutasCambios(db));
   });
 

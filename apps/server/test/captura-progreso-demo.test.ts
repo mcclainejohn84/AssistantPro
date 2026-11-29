@@ -106,6 +106,6 @@ describe('datos de demostración y progreso', () => {
 
   it('guarda el nombre en los ajustes', async () => {
     const respuesta = await entorno.peticion({ method: 'PATCH', url: '/ajustes', payload: { nombre: 'John' } });
-    expect(respuesta.json()).toEqual({ nombre: 'John' });
+    expect(respuesta.json()).toEqual({ nombre: 'John', idiomasNoticias: ['es', 'en'] });
   });
 });

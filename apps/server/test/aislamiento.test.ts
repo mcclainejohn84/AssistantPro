@@ -39,7 +39,7 @@ beforeAll(async () => {
     })
   ).cita.id;
   ids.habito = (await crear('/habitos', { nombre: 'Hábito de Ana' })).id;
-  ids.interes = (await crear('/intereses', { nombre: 'Tema de Ana', consultaEs: 'temadeana' })).id;
+  ids.interes = (await crear('/intereses', { nombre: 'Tema de Ana', consultas: { es: 'temadeana' } })).id;
   await crear('/captura', { texto: 'Idea: captura de Ana' });
   await ana.peticion({ method: 'POST', url: `/tareas/${ids.tarea}/completar`, payload: { completada: true } });
   await ana.peticion({ method: 'POST', url: `/habitos/${ids.habito}/marcar`, payload: { hecho: true } });
@@ -92,6 +92,25 @@ describe('aislamiento entre usuarios', () => {
     expect(JSON.stringify(noticias)).not.toContain('temadeana');
     const deAna = (await ana.peticion({ method: 'GET', url: '/noticias' })).json().noticias;
     expect(JSON.stringify(deAna)).toContain('temadeana');
+  });
+
+  it('lo que Beto quita de su feed no se le quita a Ana (ni al revés)', async () => {
+    const deAna = (await ana.peticion({ method: 'GET', url: '/noticias' })).json().noticias as { id: string }[];
+    const noticia = deAna[0]!.id;
+    expect((await beto.peticion({ method: 'POST', url: '/noticias/descartadas', payload: { id: noticia } })).statusCode).toBe(204);
+    expect(((await ana.peticion({ method: 'GET', url: '/noticias' })).json().noticias as { id: string }[]).map((n) => n.id)).toContain(noticia);
+
+    await ana.peticion({ method: 'POST', url: '/noticias/descartadas', payload: { id: noticia } });
+    // Beto "deshace" el de Ana: solo deshace el suyo.
+    await beto.peticion({ method: 'DELETE', url: `/noticias/descartadas/${noticia}` });
+    expect(((await ana.peticion({ method: 'GET', url: '/noticias' })).json().noticias as { id: string }[]).map((n) => n.id)).not.toContain(noticia);
+    await ana.peticion({ method: 'DELETE', url: `/noticias/descartadas/${noticia}` });
+  });
+
+  it('los idiomas de Beto no cambian los de Ana', async () => {
+    await beto.peticion({ method: 'PATCH', url: '/ajustes', payload: { idiomasNoticias: ['fr'] } });
+    expect((await ana.peticion({ method: 'GET', url: '/ajustes' })).json().idiomasNoticias).toEqual(['es', 'en']);
+    expect((await ana.peticion({ method: 'GET', url: '/noticias' })).json().idiomas).toEqual(['es', 'en']);
   });
 
   it('Beto no puede leer, cambiar, completar, marcar ni borrar nada de Ana aunque sepa los ids', async () => {

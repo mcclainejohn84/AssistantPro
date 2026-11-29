@@ -36,6 +36,20 @@
       "when": 1795904999918,
       "tag": "0004_intento_sincronizacion",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795944004867,
+      "tag": "0005_noticias_idiomas",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795944011487,
+      "tag": "0006_sin_consultas_antiguas",
+      "breakpoints": true
     }
   ]
 }

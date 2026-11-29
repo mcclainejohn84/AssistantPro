@@ -99,8 +99,19 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - `contextIsolation` y `sandbox` activados; sin `nodeIntegration`. La interfaz solo puede pedir lo que expone el `preload`.
 - La ventana solo carga la propia interfaz (comparando el origen exacto). Los enlaces externos se abren en el navegador; nunca dentro de la app ni en `<webview>`.
 - Se niegan todos los permisos del navegador (cámara, micrófono, ubicación, notificaciones…) salvo copiar al portapapeles.
-- La app compilada lleva una política de contenido (CSP) que solo permite su propio código.
+- La app compilada lleva una política de contenido (CSP) que solo permite su propio código. Las imágenes, además de las suyas, solo pueden venir de las fotos de perfil de Google y de las miniaturas de Bing Noticias.
 - El puente con el servidor valida método y ruta, y no sigue redirecciones.
+
+## Noticias y servicios de fuera
+
+- Para las noticias, el servidor llama solo a direcciones fijas: Bing Noticias, Google Noticias (respaldo) y MyMemory (traducir los temas). Lo único que se les envía es el texto de tus temas, nunca datos de tu cuenta.
+- El texto va codificado en la URL. Las respuestas tienen tiempo y tamaño máximos (3 MB), y se leen como texto: no se ejecuta nada.
+- Las noticias se filtran antes de llegar a la app:
+  - los enlaces solo pueden ser `http(s)` (se descartan `javascript:` y similares, también los que vienen dentro del enlace de Bing);
+  - las fotos solo pueden ser miniaturas de Bing por `https`.
+- La app carga esas fotos directamente de Bing sin enviar la página de origen (`no-referrer`). Bing ve que tu equipo pide la foto, como cuando buscas allí.
+- «No me interesa» guarda solo la huella de la noticia (16 cifras hexadecimales) con tu usuario. Cada uno solo ve y deshace lo suyo, y se borra a los 30 días.
+- Tus idiomas se validan con una lista cerrada (como mucho 4). Los temas tienen un límite de 30, y el feed y crear temas tienen límite de peticiones.
 
 ## Secretos
 
@@ -144,6 +155,17 @@ Revisión de todos los cambios con el plugin **securitymaxxing** (`/securitymaxx
 | Baja | Un usuario sin acceso seguía sincronizando su Google Calendar | Se le retira el permiso de Google al quitarle el acceso y no se sincroniza |
 
 - **Pendiente para la nube:** `trustProxy` y el límite por IP de los inicios de sesión a medias (ver "Lo que falta").
+
+### 0.3.6 — 29 de noviembre de 2026
+
+Revisión del cambio de Noticias con el método de securitymaxxing:
+- servicios de fuera;
+- datos que llegan de ellos (enlaces, fotos y texto);
+- la nueva tabla de noticias quitadas;
+- los ajustes de idiomas;
+- la política de contenido de la app.
+
+Sin problemas que bloqueen. Al revisarlo se añadió el tamaño máximo de las respuestas de los servicios de noticias.
 
 ### 0.3.4 — 28 de noviembre de 2026
 

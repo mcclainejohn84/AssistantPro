@@ -2,32 +2,52 @@ import { z } from 'zod';
 import { COLORES, type Color } from './habitos';
 import type { CamposSincronizados } from './sincronizacion';
 
-export const IDIOMAS = ['es', 'en'] as const;
+/** Idiomas en los que se pueden leer noticias. Cada usuario elige los suyos ("Tus idiomas"). */
+export const IDIOMAS = ['es', 'en', 'fr', 'de', 'it', 'pt'] as const;
 export type Idioma = (typeof IDIOMAS)[number];
+
+export const NOMBRE_IDIOMA: Record<Idioma, string> = {
+  es: 'Español',
+  en: 'English',
+  fr: 'Français',
+  de: 'Deutsch',
+  it: 'Italiano',
+  pt: 'Português',
+};
+
+/** Con los que empieza cada usuario. */
+export const IDIOMAS_POR_DEFECTO: Idioma[] = ['es', 'en'];
+/** Como mucho: cada idioma es una búsqueda más por tema. */
+export const MAX_IDIOMAS = 4;
+
+export const IdiomasNoticiasSchema = z
+  .array(z.enum(IDIOMAS))
+  .min(1, 'Elige al menos un idioma')
+  .max(MAX_IDIOMAS, `Puedes elegir como mucho ${MAX_IDIOMAS} idiomas`)
+  .transform((idiomas) => [...new Set(idiomas)]);
 
 const ConsultaSchema = z.string().trim().min(1).max(200);
 
-/** Un tema que interesa al usuario, con su búsqueda en cada idioma. */
-export const InteresCrearSchema = z
-  .object({
-    id: z.uuid().optional(),
-    nombre: z.string().trim().min(1, 'El nombre no puede estar vacío').max(60),
-    consultaEs: ConsultaSchema.nullish(),
-    consultaEn: ConsultaSchema.nullish(),
-    color: z.enum(COLORES).default('azul'),
-    activo: z.boolean().default(true),
-  })
-  .refine((interes) => interes.consultaEs || interes.consultaEn, {
-    message: 'Indica qué buscar al menos en un idioma',
-    path: ['consultaEs'],
-  });
-export type InteresCrear = z.infer<typeof InteresCrearSchema>;
+/** Qué se busca en cada idioma. Al crear un tema se rellena solo, traduciendo su nombre. */
+export const ConsultasSchema = z.partialRecord(z.enum(IDIOMAS), ConsultaSchema);
+export type Consultas = Partial<Record<Idioma, string>>;
+
+/** Un tema que interesa al usuario: lo escribe él ("Fórmula 1") y se busca en todos sus idiomas. */
+export const InteresCrearSchema = z.object({
+  id: z.uuid().optional(),
+  nombre: z.string().trim().min(1, 'Escribe el tema').max(60),
+  /** Si no se indica, se traduce el nombre a tus idiomas. */
+  consultas: ConsultasSchema.optional(),
+  /** Si no se indica, se elige uno que no esté usado. */
+  color: z.enum(COLORES).optional(),
+  activo: z.boolean().default(true),
+});
+export type InteresCrear = z.input<typeof InteresCrearSchema>;
 
 export const InteresEditarSchema = z
   .object({
     nombre: z.string().trim().min(1).max(60).optional(),
-    consultaEs: ConsultaSchema.nullish(),
-    consultaEn: ConsultaSchema.nullish(),
+    consultas: ConsultasSchema.optional(),
     color: z.enum(COLORES).optional(),
     activo: z.boolean().optional(),
     version: z.number().int().positive().optional(),
@@ -39,25 +59,32 @@ export type InteresEditar = z.infer<typeof InteresEditarSchema>;
 
 export interface Interes extends CamposSincronizados {
   nombre: string;
-  consultaEs: string | null;
-  consultaEn: string | null;
+  consultas: Consultas;
   color: Color;
   activo: boolean;
   orden: number;
 }
 
 export const NoticiasConsultaSchema = z.object({
-  idioma: z.enum([...IDIOMAS, 'todos']).default('todos'),
   interes: z.uuid().optional(),
-  limite: z.coerce.number().int().min(1).max(200).default(60),
+  limite: z.coerce.number().int().min(1).max(200).default(90),
 });
 export type NoticiasConsulta = z.infer<typeof NoticiasConsultaSchema>;
+
+/** Identificador de una noticia: huella de su enlace. */
+export const NoticiaIdSchema = z.string().regex(/^[0-9a-f]{16}$/, 'Noticia no válida');
+
+export const DescartarNoticiaSchema = z.object({ id: NoticiaIdSchema });
 
 export interface Noticia {
   id: string;
   titulo: string;
+  /** Las primeras líneas, si la fuente las da. */
+  resumen: string | null;
   fuente: string;
   enlace: string;
+  /** Foto de la noticia (de Bing), o null si no tiene. */
+  imagen: string | null;
   publicadaEn: string;
   idioma: Idioma;
   interesId: string;
@@ -67,6 +94,7 @@ export interface Noticia {
 
 export interface FeedNoticias {
   noticias: Noticia[];
+  idiomas: Idioma[];
   actualizadoEn: string;
   /** en_vivo: noticias reales de internet; ejemplo: sin conexión, se muestran titulares de ejemplo. */
   origen: 'en_vivo' | 'ejemplo';

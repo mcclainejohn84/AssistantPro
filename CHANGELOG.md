@@ -2,6 +2,28 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.6] - 2026-11-29
+
+Noticias como un feed visual, en tus idiomas.
+
+### Añadido
+- **Fotos y resúmenes.** Las noticias salen de Bing Noticias, que trae foto y las primeras líneas.
+  - Si Bing falla, salen de Google Noticias, sin foto: la tarjeta lleva entonces una portada con el color del tema.
+- **Feed visual.** Una noticia grande de portada, dos a su lado y tarjetas con foto debajo; «Ver más» enseña más. Los temas se turnan para que no salgan diez seguidas del mismo.
+- **«No me interesa».** Cada noticia tiene una ✕: se quita, su hueco enseña «Deshacer» unos segundos y entra la siguiente. Lo quitado no vuelve a salir (se olvida a los 30 días).
+- **Tus idiomas.** En Noticias → Temas e idiomas eliges en qué idiomas ves las noticias: español, inglés, francés, alemán, italiano o portugués, hasta 4. Las noticias de cada tema salen en todos ellos.
+- **Los temas los escribes tú.** Pones el tema como lo dirías («Fórmula 1», «energía solar») y se traduce solo a tus idiomas (con MyMemory, gratuito). Si la traducción no acierta, se puede cambiar qué se busca en cada idioma. Al añadir un idioma, tus temas se traducen a él en segundo plano.
+- El bloque «Para ti» de Inicio también lleva fotos.
+- Migraciones:
+  - `0005`: las búsquedas de cada tema pasan a guardarse por idioma, y la tabla de noticias quitadas.
+  - `0006`: quita las columnas antiguas.
+- 13 pruebas nuevas (169 en total), entre ellas la actualización desde la 0.3.5 y el aislamiento de lo que cada uno quita y de sus idiomas.
+
+### Cambiado
+- Desaparece el filtro Todos / Español / English: ahora mandan tus idiomas.
+- Los temas ya no piden la búsqueda en español y en inglés por separado.
+- Los temas nuevos reciben un color que no esté usado.
+
 ## [0.3.5] - 2026-11-28
 
 ### Añadido

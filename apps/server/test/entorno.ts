@@ -8,6 +8,7 @@ import { crearCifrador, generarClave } from '../src/cifrado';
 import { abrirBaseDeDatos } from '../src/db/conexion';
 import { ID_PROPIETARIO, usuarios } from '../src/db/schema';
 import { crearServicioNoticias, type Descargar } from '../src/noticias/servicio';
+import type { Traducir } from '../src/noticias/traductor';
 import { crearGoogleFalso } from './google-falso';
 
 export const ADMIN = 'admin@ejemplo.com';
@@ -20,6 +21,8 @@ const sinConexion: Descargar = async () => {
 
 interface OpcionesEntorno {
   descargar?: Descargar;
+  /** Traductor de los temas (por defecto, sin conexión: no traduce nada). */
+  traducir?: Traducir;
   modo?: 'google' | 'local';
   /** Con Google, permitir también la entrada local (como en el Mac con Google configurado). */
   entradaLocal?: boolean;
@@ -34,6 +37,7 @@ interface OpcionesEntorno {
  */
 export async function crearEntorno({
   descargar = sinConexion,
+  traducir = async () => null,
   modo = 'google',
   entradaLocal = modo === 'local',
   hostsPermitidos = null,
@@ -57,6 +61,7 @@ export async function crearEntorno({
     limitePeticiones: limitesReales ? 600 : 100_000,
     multiplicadorLimites: limitesReales ? 1 : 1000,
     noticias: crearServicioNoticias({ descargar }),
+    traducir,
   });
   const { app } = construida;
   await app.ready();

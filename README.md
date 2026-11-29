@@ -1,6 +1,6 @@
 # AssistantPro
 
-Asistente personal para organizar tu vida desde cualquier dispositivo: tareas, calendario, hábitos diarios, noticias de tus temas en español e inglés y notas, con puntos y niveles por ser constante. Los requisitos y el plan están en el documento del proyecto ("Asistente personal — Requisitos", pestaña "Plan del prototipo").
+Asistente personal para organizar tu vida desde cualquier dispositivo: tareas, calendario, hábitos diarios, un feed de noticias con foto de tus temas en tus idiomas, y notas, con puntos y niveles por ser constante. Los requisitos y el plan están en el documento del proyecto ("Asistente personal — Requisitos", pestaña "Plan del prototipo").
 
 ## Versión y estado
 
@@ -49,7 +49,7 @@ Para cerrar todo, pulsa `Ctrl+C` en la Terminal.
 1. **⌘K** y escribe "Dentista el martes a las 17:30": verás que lo entiende como un evento antes de pulsar Intro. Prueba también "Llamar al gestor el viernes, urgente" o "Meditar 10 minutos de lunes a viernes".
 2. En **Hábitos**, marca "15 minutos de ejercicio": la racha llega a 14 días y ganas el premio de racha.
 3. Completa tareas en **Inicio** hasta subir de nivel.
-4. En **Noticias → Mis temas**, añade un tema que te interese, en español o en inglés.
+4. En **Noticias → Temas e idiomas**, elige tus idiomas y escribe un tema que te interese (se traduce solo). Si una noticia no te interesa, quítala con la ✕.
 
 Atajos: ⌘K captura rápida, ⌘1…⌘8 cambian de sección, Esc cierra ventanas. En Windows, Ctrl en lugar de ⌘.
 
@@ -154,7 +154,8 @@ curl "localhost:3050/tareas?vista=hoy" -H "Authorization: Bearer $TOKEN"
 | `/tareas` | Tareas por vista (`?vista=hoy\|proximas\|pendientes\|completadas\|todas`), listas, resumen de hoy y `POST /tareas/:id/completar` |
 | `/citas` | Eventos del calendario entre dos días (`?desde=&hasta=`), crear, editar y borrar |
 | `/habitos` | Hábitos con rachas y cumplimiento, y `POST /habitos/:id/marcar` |
-| `/intereses`, `GET /noticias` | Temas que te interesan y sus noticias (`?idioma=es\|en`, `?interes=`) |
+| `/intereses`, `GET /noticias` | Temas que te interesan y su feed de noticias en tus idiomas (`?interes=`, `?limite=`) |
+| `POST /noticias/descartadas`, `DELETE /noticias/descartadas/:id` | «No me interesa» y deshacerlo |
 | `GET /progreso` | Nivel, puntos, racha, logros y actividad |
 | `POST /captura` | Interpreta una frase y crea lo que corresponda |
 | `/ajustes`, `POST /demo/restablecer` | Tu nombre, y volver a cargar los datos de ejemplo (solo en la demo del modo local) |
@@ -181,7 +182,9 @@ pnpm version:nueva 0.3.0   # cambia la versión de todos los paquetes
 | "El puerto 3050 ya está en uso" | El servidor ya está arrancado en otra ventana, o ese puerto lo usa otro programa. Ciérralo o pon `PUERTO=3051` en `apps/server/.env` |
 | La app dice que no se puede conectar con el servidor | Arranca con `pnpm dev`, o abre otra Terminal con `pnpm dev:servidor` |
 | `Electron uninstall` o "No se ha podido descargar Electron" | Falta el programa de Electron. Comprueba la conexión a internet y vuelve a ejecutar `pnpm dev`: se descarga solo |
-| Las noticias dicen "titulares de ejemplo" | No hay conexión con Google Noticias. Comprueba internet y pulsa el botón de recargar |
+| Las noticias dicen "titulares de ejemplo" | No hay conexión con Bing ni con Google Noticias. Comprueba internet y pulsa el botón de recargar |
+| Las noticias salen sin foto | Bing no ha respondido y han salido de Google Noticias, que no trae foto. Vuelve a cargar en un rato |
+| Un tema busca algo raro en otro idioma | La traducción automática no ha acertado. En **Temas e idiomas**, pulsa el lápiz del tema y escribe qué buscar en cada idioma |
 | `ruta_no_encontrada` | Esa dirección no existe. Abre `/` para ver las rutas disponibles |
 | `no_autorizado` | Falta la sesión o ha caducado. En la app, vuelve a entrar; en la Terminal, pide un token (ver "La API") |
 | "Esta cuenta de Google no tiene invitación" | Entra con el correo de `ADMIN_EMAIL` o pide una invitación para ese correo exacto |
