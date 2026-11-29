@@ -16,7 +16,8 @@ const rssBing = (idioma: string, consulta: string) => `<?xml version="1.0" encod
   <description>Las primeras líneas de la noticia sobre ${consulta}, con bastante texto para ser un resumen.</description>
   <pubDate>${hace(2)}</pubDate>
   <News:Source>Diario ${idioma.toUpperCase()}</News:Source>
-  <News:Image>https://www.bing.com/th?id=OVFT.${idioma}1&amp;pid=News</News:Image>
+  <News:Image>http://www.bing.com/th?id=ONUT.${idioma}1&amp;pid=News</News:Image>
+  <News:ImageSize>w={0}&amp;h={1}&amp;c=14</News:ImageSize>
 </item>
 <item>
   <title>${consulta} (${idioma}): segunda noticia, sin foto</title>
@@ -55,7 +56,8 @@ describe('leerRss', () => {
       resumen: 'Las primeras líneas de la noticia sobre ciencia, con bastante texto para ser un resumen.',
       idioma: 'es',
     });
-    expect(primera?.imagen).toMatch(/^https:\/\/www\.bing\.com\/th\?id=OVFT\.es1&pid=News&w=800&h=450/);
+    // Bing la anuncia con http://: se pide por https.
+    expect(primera?.imagen).toBe('https://www.bing.com/th?id=ONUT.es1&pid=News&w=800&h=450&c=14');
     expect(primera?.id).toMatch(/^[0-9a-f]{16}$/);
     expect(segunda?.imagen).toBeNull();
   });
@@ -65,9 +67,10 @@ describe('leerRss', () => {
     expect(noticia).toMatchObject({ titulo: 'Un avance en baterías & energía', fuente: 'El Diario', resumen: null, imagen: null });
   });
 
-  it('solo acepta fotos de Bing por https, y enlaces web normales', () => {
+  it('solo acepta fotos de Bing (siempre por https), y enlaces web normales', () => {
     expect(imagenSegura('https://th.bing.com/th?id=X')).toMatch(/^https:\/\/th\.bing\.com\//);
-    expect(imagenSegura('http://www.bing.com/th?id=X')).toBeNull();
+    expect(imagenSegura('http://www.bing.com:80/th?id=X')).toMatch(/^https:\/\/www\.bing\.com\/th\?id=X&/);
+    expect(imagenSegura('http://evil.com/foto.jpg')).toBeNull();
     expect(imagenSegura('https://evil.com/foto.jpg')).toBeNull();
     expect(imagenSegura('https://bing.com.evil.com/x')).toBeNull();
     expect(imagenSegura('javascript:alert(1)')).toBeNull();

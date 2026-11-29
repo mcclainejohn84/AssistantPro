@@ -73,17 +73,21 @@ function enlaceReal(enlace: string): string | null {
 }
 
 /**
- * La foto solo se acepta si la sirve Bing por https (sus miniaturas de noticias). Así la app solo
- * carga imágenes de un sitio conocido. Se pide a un tamaño que quede bien en las tarjetas.
+ * La foto solo se acepta si es una miniatura de Bing, y siempre se pide por https (Bing la anuncia
+ * con http://, pero la sirve igual por https). Así la app solo carga imágenes de un sitio conocido
+ * y por una conexión segura. Se pide a un tamaño que quede bien en las tarjetas (c=14 es el
+ * recorte que propone el propio Bing).
  */
 export function imagenSegura(texto: string): string | null {
   const segura = enlaceSeguro(texto.trim());
   if (!segura) return null;
   const url = new URL(segura);
-  if (url.protocol !== 'https:' || !/(^|\.)bing\.com$/.test(url.hostname)) return null;
+  if (!/(^|\.)bing\.com$/.test(url.hostname)) return null;
+  url.protocol = 'https:';
+  url.port = '';
   url.searchParams.set('w', '800');
   url.searchParams.set('h', '450');
-  url.searchParams.set('c', '7');
+  url.searchParams.set('c', '14');
   return url.href;
 }
 

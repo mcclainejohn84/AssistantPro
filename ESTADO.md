@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión actual: 0.3.6 (29 de noviembre de 2026)
+Versión actual: 0.3.7 (29 de noviembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, un feed de noticias con foto en tus idiomas, notas y un sistema de puntos y niveles.
 
@@ -85,6 +85,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 - **Noticias:**
   - Necesitan internet; sin conexión se ven titulares de ejemplo, marcados como tales.
   - Las fotos vienen de Bing. Si Bing deja de responder, salen de Google Noticias, sin foto.
+  - Las condiciones del RSS de Bing solo permiten usarlo en un lector para uso personal y no comercial. Antes de abrir la app a más gente (hito 4) habrá que cambiar a una fuente de noticias con licencia.
   - La traducción automática de los temas (MyMemory) a veces no acierta: se corrige a mano en Temas e idiomas.
 - **App sin instalador ni firma:** se arranca con `pnpm dev`.
 - Más detalles de seguridad pendientes en [SEGURIDAD.md](SEGURIDAD.md#lo-que-falta-conocido).

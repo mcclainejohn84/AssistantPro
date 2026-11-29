@@ -2,6 +2,14 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.7] - 2026-11-29
+
+### Corregido
+- Las noticias salían sin foto. Bing anuncia sus fotos con `http://` y la app solo acepta fotos por conexión segura, así que las descartaba todas. Ahora las pide siempre por `https://`, que Bing también sirve, al tamaño de las tarjetas y con el recorte que propone el propio Bing.
+
+### Cambiado
+- «No me interesa» quita la noticia al momento y entra la siguiente, sin el hueco de «Quitada. No volverá a salir» ni «Deshacer».
+
 ## [0.3.6] - 2026-11-29
 
 Noticias como un feed visual, en tus idiomas.

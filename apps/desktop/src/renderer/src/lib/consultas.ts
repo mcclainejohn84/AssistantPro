@@ -267,21 +267,17 @@ export function useNoticias(interes?: string) {
   });
 }
 
-/** "No me interesa": el servidor la apunta y no vuelve a salir. La página decide cuándo quitarla de la vista. */
+/** "No me interesa": desaparece al momento de todos los feeds (Noticias e Inicio) y no vuelve a salir. */
 export function useDescartarNoticia() {
-  const alFallar = useAlFallar('noticias');
-  return useMutation({
-    mutationFn: (id: string) => llamar<null>('POST', '/noticias/descartadas', { id }),
-    onError: alFallar,
-  });
-}
-
-export function useDeshacerDescarte() {
   const cliente = useQueryClient();
   const alFallar = useAlFallar('noticias');
   return useMutation({
-    mutationFn: (id: string) => llamar<null>('DELETE', `/noticias/descartadas/${id}`),
-    onSuccess: () => invalidar(cliente, 'noticias'),
+    mutationFn: (id: string) => llamar<null>('POST', '/noticias/descartadas', { id }),
+    onMutate: (id) => {
+      cliente.setQueriesData<FeedNoticias>({ queryKey: ['noticias'] }, (feed) =>
+        feed ? { ...feed, noticias: feed.noticias.filter((noticia) => noticia.id !== id) } : feed,
+      );
+    },
     onError: alFallar,
   });
 }

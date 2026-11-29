@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Check, Languages, Loader2, Newspaper, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, Undo2, WifiOff, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowUpRight, Check, Languages, Loader2, Newspaper, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, WifiOff, X } from 'lucide-react';
 import { IDIOMAS, MAX_IDIOMAS, NOMBRE_IDIOMA, type Idioma, type Interes, type Noticia } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
@@ -11,7 +11,6 @@ import {
   useBorrarInteres,
   useCrearInteres,
   useDescartarNoticia,
-  useDeshacerDescarte,
   useEditarInteres,
   useGuardarIdiomas,
   useIntereses,
@@ -22,8 +21,6 @@ import { conMayuscula, haceTiempo, hora } from '@/lib/formato';
 /** Noticias que se ven al principio y cuántas más con "Ver más". */
 const AL_PRINCIPIO = 15;
 const POR_TANDA = 12;
-/** Lo que dura el hueco con "Deshacer" antes de que entre la siguiente noticia. */
-const SEGUNDOS_DESHACER = 6;
 
 export function Noticias({ onCapturar }: PropsPagina) {
   const [interes, setInteres] = useState<string | null>(null);
@@ -35,7 +32,9 @@ export function Noticias({ onCapturar }: PropsPagina) {
   const activos = (intereses ?? []).filter((tema) => tema.activo);
   const idiomas = feed?.idiomas ?? ajustes?.idiomasNoticias ?? [];
 
-  const { visibles, quitadas, quitar, deshacer } = useFeed(feed?.noticias ?? []);
+  const descartar = useDescartarNoticia();
+  const quitar = (noticia: Noticia) => descartar.mutate(noticia.id);
+  const visibles = feed?.noticias ?? [];
   const enVista = visibles.slice(0, cuantas);
   const [portada, ...resto] = enVista;
   const laterales = resto.slice(0, 2);
@@ -121,18 +120,18 @@ export function Noticias({ onCapturar }: PropsPagina) {
         ) : (
           <>
             <div className="grid grid-cols-3 gap-5">
-              <Ranura noticia={portada} quitada={quitadas} onDeshacer={deshacer} className="col-span-2 row-span-2">
+              <div key={portada.id} className="col-span-2 row-span-2 min-w-0">
                 <Portada noticia={portada} onQuitar={quitar} />
-              </Ranura>
+              </div>
               {laterales.map((noticia) => (
-                <Ranura key={noticia.id} noticia={noticia} quitada={quitadas} onDeshacer={deshacer}>
+                <div key={noticia.id} className="min-w-0">
                   <Lateral noticia={noticia} onQuitar={quitar} />
-                </Ranura>
+                </div>
               ))}
               {rejilla.map((noticia, i) => (
-                <Ranura key={noticia.id} noticia={noticia} quitada={quitadas} onDeshacer={deshacer}>
+                <div key={noticia.id} className="min-w-0">
                   <Tarjeta noticia={noticia} onQuitar={quitar} retraso={Math.min(i, 9) * 35} />
-                </Ranura>
+                </div>
               ))}
             </div>
             <div className="mt-8 flex justify-center">
@@ -155,76 +154,6 @@ export function Noticias({ onCapturar }: PropsPagina) {
         <PanelTemas intereses={intereses ?? []} idiomas={ajustes?.idiomasNoticias ?? idiomas} />
       </Modal>
     </>
-  );
-}
-
-/**
- * Lo que se ve del feed. Al quitar una noticia, su hueco enseña "Deshacer" unos segundos y luego
- * entra la siguiente. El servidor ya la ha apuntado: al recargar no vuelve.
- */
-function useFeed(noticias: Noticia[]) {
-  const [quitadas, setQuitadas] = useState<Record<string, number>>({});
-  const [ahora, setAhora] = useState(() => Date.now());
-  const descartar = useDescartarNoticia();
-  const deshacerDescarte = useDeshacerDescarte();
-
-  const hayHuecos = Object.values(quitadas).some((cuando) => ahora - cuando < SEGUNDOS_DESHACER * 1000);
-  useEffect(() => {
-    if (!hayHuecos) return;
-    const reloj = setInterval(() => setAhora(Date.now()), 500);
-    return () => clearInterval(reloj);
-  }, [hayHuecos]);
-
-  const visibles = useMemo(
-    () => noticias.filter((noticia) => !(noticia.id in quitadas) || ahora - quitadas[noticia.id]! < SEGUNDOS_DESHACER * 1000),
-    [noticias, quitadas, ahora],
-  );
-
-  return {
-    visibles,
-    /** Ids en su hueco de "Deshacer". */
-    quitadas: new Set(Object.keys(quitadas).filter((id) => ahora - quitadas[id]! < SEGUNDOS_DESHACER * 1000)),
-    quitar: (noticia: Noticia) => {
-      const cuando = Date.now();
-      setAhora(cuando);
-      setQuitadas((actuales) => ({ ...actuales, [noticia.id]: cuando }));
-      descartar.mutate(noticia.id);
-    },
-    deshacer: (noticia: Noticia) => {
-      setQuitadas(({ [noticia.id]: _, ...resto }) => resto);
-      deshacerDescarte.mutate(noticia.id);
-    },
-  };
-}
-
-/** El sitio de una noticia en el feed: la noticia, o el hueco con "Deshacer" si se acaba de quitar. */
-function Ranura({
-  noticia,
-  quitada,
-  onDeshacer,
-  className,
-  children,
-}: {
-  noticia: Noticia;
-  quitada: Set<string>;
-  onDeshacer: (noticia: Noticia) => void;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  if (!quitada.has(noticia.id)) return <div className={unir('min-w-0', className)}>{children}</div>;
-  return (
-    <div className={unir('flex min-h-[160px] animate-aparecer items-center justify-center rounded-[22px] border border-dashed border-borde p-6', className)}>
-      <div className="text-center">
-        <p className="text-[13.5px] text-tinta-2">Quitada. No volverá a salir.</p>
-        <p className="mt-1 line-clamp-1 max-w-[340px] text-[12px] text-tinta-3">{noticia.titulo}</p>
-        <button
-          onClick={() => onDeshacer(noticia)}
-          className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-borde bg-panel px-3 py-1.5 text-[12.5px] font-medium text-tinta-2 transition hover:text-tinta"
-        >
-          <Undo2 className="size-3.5" /> Deshacer
-        </button>
-      </div>
-    </div>
   );
 }
 

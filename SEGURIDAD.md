@@ -108,7 +108,7 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - El texto va codificado en la URL. Las respuestas tienen tiempo y tamaño máximos (3 MB), y se leen como texto: no se ejecuta nada.
 - Las noticias se filtran antes de llegar a la app:
   - los enlaces solo pueden ser `http(s)` (se descartan `javascript:` y similares, también los que vienen dentro del enlace de Bing);
-  - las fotos solo pueden ser miniaturas de Bing por `https`.
+  - las fotos solo pueden ser miniaturas de Bing, y siempre se piden por `https` (Bing las anuncia con `http`).
 - La app carga esas fotos directamente de Bing sin enviar la página de origen (`no-referrer`). Bing ve que tu equipo pide la foto, como cuando buscas allí.
 - «No me interesa» guarda solo la huella de la noticia (16 cifras hexadecimales) con tu usuario. Cada uno solo ve y deshace lo suyo, y se borra a los 30 días.
 - Tus idiomas se validan con una lista cerrada (como mucho 4). Los temas tienen un límite de 30, y el feed y crear temas tienen límite de peticiones.
