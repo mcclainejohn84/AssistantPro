@@ -7,13 +7,23 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
  */
 
 export const ALCANCE_CALENDARIO = 'https://www.googleapis.com/auth/calendar.events';
-export const ALCANCES = ['openid', 'email', 'profile', ALCANCE_CALENDARIO] as const;
+/** Ver la lista de tus calendarios: para encontrar tus calendarios de festivos. */
+export const ALCANCE_LISTA_CALENDARIOS = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly';
+export const ALCANCES = ['openid', 'email', 'profile', ALCANCE_CALENDARIO, ALCANCE_LISTA_CALENDARIOS] as const;
 
 const URL_AUTORIZACION = 'https://accounts.google.com/o/oauth2/v2/auth';
 const URL_TOKEN = 'https://oauth2.googleapis.com/token';
 const URL_REVOCAR = 'https://oauth2.googleapis.com/revoke';
 const URL_CLAVES = 'https://www.googleapis.com/oauth2/v3/certs';
 const URL_CALENDARIO = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const URL_CALENDARIOS = 'https://www.googleapis.com/calendar/v3/calendars';
+const URL_LISTA_CALENDARIOS = 'https://www.googleapis.com/calendar/v3/users/me/calendarList';
+
+/**
+ * Los calendarios de festivos de Google tienen siempre esta forma
+ * (p. ej. es.spain#holiday@group.v.calendar.google.com). Solo se leen calendarios así.
+ */
+export const ID_CALENDARIO_FESTIVOS = /^[a-z]{2,3}(?:[-_][a-z]{2,4})?\.[a-z0-9_.-]{1,80}#holiday@group\.v\.calendar\.google\.com$/i;
 const EMISORES = ['https://accounts.google.com', 'accounts.google.com'];
 const ESPERA_MS = 10_000;
 
@@ -64,6 +74,15 @@ export interface EventoGoogleEntrada {
   end: FechaGoogle;
 }
 
+/** Un calendario de tu lista de Google Calendar. */
+export interface CalendarioGoogle {
+  id: string;
+  summary?: string;
+  /** El nombre que le has puesto tú, si lo cambiaste. */
+  summaryOverride?: string;
+  deleted?: boolean;
+}
+
 export interface PaginaEventos {
   items: EventoGoogle[];
   nextPageToken?: string;
@@ -96,6 +115,10 @@ export interface ProveedorGoogle {
   refrescar(refreshToken: string): Promise<{ accessToken: string; expiraEn: number }>;
   revocar(token: string): Promise<void>;
   listarEventos(accessToken: string, consulta: { syncToken?: string; timeMin?: string; pageToken?: string }): Promise<PaginaEventos>;
+  /** Tu lista de calendarios (necesita ALCANCE_LISTA_CALENDARIOS). */
+  listarCalendarios(accessToken: string): Promise<CalendarioGoogle[]>;
+  /** Eventos de un calendario de festivos entre dos instantes. Solo acepta ids de calendarios de festivos. */
+  listarFestivos(accessToken: string, calendarioId: string, consulta: { timeMin: string; timeMax: string }): Promise<EventoGoogle[]>;
   crearEvento(accessToken: string, evento: EventoGoogleEntrada): Promise<EventoGoogle>;
   actualizarEvento(accessToken: string, id: string, evento: EventoGoogleEntrada): Promise<EventoGoogle>;
   borrarEvento(accessToken: string, id: string): Promise<void>;
@@ -268,6 +291,33 @@ export function crearProveedorGoogle({ clientId, clientSecret, fetch: hacerFetch
       if (pageToken) parametros.set('pageToken', pageToken);
       const respuesta = await llamar(`${URL_CALENDARIO}?${parametros.toString()}`, conToken(accessToken));
       return (await respuesta.json()) as PaginaEventos;
+    },
+
+    async listarCalendarios(accessToken) {
+      const parametros = new URLSearchParams({ maxResults: '250', minAccessRole: 'reader' });
+      const respuesta = await llamar(`${URL_LISTA_CALENDARIOS}?${parametros.toString()}`, conToken(accessToken));
+      const datos = (await respuesta.json()) as { items?: CalendarioGoogle[] };
+      return datos.items ?? [];
+    },
+
+    async listarFestivos(accessToken, calendarioId, { timeMin, timeMax }) {
+      // El id viene de Google: solo se usa si es un calendario de festivos, y siempre codificado.
+      if (!ID_CALENDARIO_FESTIVOS.test(calendarioId)) throw new ErrorGoogle('No es un calendario de festivos', 400);
+      const eventos: EventoGoogle[] = [];
+      let pageToken: string | undefined;
+      for (let pagina = 0; pagina < 4; pagina++) {
+        const parametros = new URLSearchParams({ singleEvents: 'true', maxResults: '250', timeMin, timeMax });
+        if (pageToken) parametros.set('pageToken', pageToken);
+        const respuesta = await llamar(
+          `${URL_CALENDARIOS}/${encodeURIComponent(calendarioId)}/events?${parametros.toString()}`,
+          conToken(accessToken),
+        );
+        const datos = (await respuesta.json()) as PaginaEventos;
+        eventos.push(...(datos.items ?? []));
+        pageToken = datos.nextPageToken;
+        if (!pageToken) break;
+      }
+      return eventos;
     },
 
     async crearEvento(accessToken, evento) {

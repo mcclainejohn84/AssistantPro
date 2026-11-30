@@ -3,6 +3,7 @@ import { ArrowRight, CalendarDays, Flame, ListChecks, MapPin, Newspaper, Plus, S
 import { fechaLocal, sumarDias, type Cita, type HabitoConEstadisticas, type Noticia, type Tarea } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Anillo, GraficoXp } from '@/componentes/graficos';
+import { festivosPorDia, LineaFestivo } from '@/componentes/festivos';
 import { ICONO_HABITO, iconoDeLogro, iconoEvento } from '@/componentes/iconos';
 import { Barra, Cargando, Casilla, Pildora, Tarjeta, unir, Vacio } from '@/componentes/ui';
 import { abrirEnlace } from '@/lib/api';
@@ -12,6 +13,7 @@ import {
   useCitas,
   useCompletarTarea,
   useCrearTarea,
+  useFestivos,
   useHabitos,
   useMarcarHabito,
   useNoticias,
@@ -240,6 +242,11 @@ function SiguienteLogro({ logros }: { logros: { nombre: string; icono: string; p
 
 function Agenda({ citas, manana }: { citas: Cita[]; manana: Cita[] }) {
   const ahora = new Date();
+  const hoy = fechaLocal(ahora);
+  const { data: festivos } = useFestivos(hoy, sumarDias(hoy, 1));
+  const porDia = festivosPorDia(festivos);
+  const festivosHoy = porDia.get(hoy) ?? [];
+  const festivosManana = porDia.get(sumarDias(hoy, 1)) ?? [];
   const todoElDia = citas.filter((cita) => cita.todoElDia);
   const conHora = citas.filter((cita) => !cita.todoElDia);
   const indiceAhora = conHora.findIndex((cita) => new Date(cita.inicio) > ahora);
@@ -256,6 +263,9 @@ function Agenda({ citas, manana }: { citas: Cita[]; manana: Cita[] }) {
         </button>
       }
     >
+      {festivosHoy.map((festivo) => (
+        <LineaFestivo key={festivo.id} festivo={festivo} conFondo className="mb-2 rounded-xl px-3 py-2" />
+      ))}
       {citas.length === 0 ? (
         <Vacio icono={<CalendarDays className="size-6" />} titulo="Día despejado" texto="No tienes eventos hoy." />
       ) : (
@@ -299,9 +309,12 @@ function Agenda({ citas, manana }: { citas: Cita[]; manana: Cita[] }) {
           {indiceAhora === -1 && conHora.length > 0 && <MarcaAhora />}
         </ol>
       )}
-      {manana.length > 0 && (
+      {(manana.length > 0 || festivosManana.length > 0) && (
         <div className="mt-4 border-t border-linea pt-4">
           <p className="mb-2 text-[11.5px] font-semibold tracking-[0.14em] text-tinta-3 uppercase">Mañana</p>
+          {festivosManana.map((festivo) => (
+            <LineaFestivo key={festivo.id} festivo={festivo} className="py-1" />
+          ))}
           {manana.slice(0, 2).map((cita) => {
             const Icono = iconoEvento(cita);
             return (

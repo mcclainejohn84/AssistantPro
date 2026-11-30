@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Copy,
   ExternalLink,
+  Flag,
   Globe,
   Keyboard,
   Laptop,
@@ -21,12 +22,13 @@ import {
   UserRoundPlus,
   Users,
 } from 'lucide-react';
-import type { EstadoInvitacion, Invitacion, Sesion } from '@asistente/shared';
+import type { EstadoFestivos, EstadoInvitacion, Invitacion, Sesion } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
 import { Avatar } from '@/componentes/Marca';
 import { Boton, Campo, Modal, Tarjeta, unir } from '@/componentes/ui';
 import { abrirEnlace } from '@/lib/api';
+import { alfa, COLOR_FESTIVO } from '@/lib/colores';
 import { useAjustes, useGuardarAjustes, useRestablecerDemo, useSalud } from '@/lib/consultas';
 import {
   useAnularInvitacion,
@@ -41,7 +43,7 @@ import {
   useUsuarios,
   useYo,
 } from '@/lib/cuentas';
-import { haceTiempo } from '@/lib/formato';
+import { enumerar, haceTiempo } from '@/lib/formato';
 import { irA } from '@/lib/navegacion';
 import { useAvisos } from '@/lib/recompensas';
 import { entrar, mensajeDeAcceso, salir, useEstadoSesion } from '@/lib/sesion';
@@ -213,6 +215,9 @@ function TuCuenta({ cuentaGoogle, googleDisponible }: { cuentaGoogle: boolean; g
             </div>
           </div>
         )}
+        {modoGoogle && calendario?.conectado && calendario.festivos && (
+          <EstadoDeFestivos estado={calendario.festivos} onDarPermiso={() => void reconectar()} />
+        )}
       </div>
 
       {window.asistente && (
@@ -221,6 +226,34 @@ function TuCuenta({ cuentaGoogle, googleDisponible }: { cuentaGoogle: boolean; g
         </Boton>
       )}
     </Tarjeta>
+  );
+}
+
+/** De dónde vienen los festivos, o qué falta para traerlos. */
+function EstadoDeFestivos({ estado, onDarPermiso }: { estado: EstadoFestivos; onDarPermiso: () => void }) {
+  return (
+    <div className="mt-3 flex items-center gap-3 border-t border-linea pt-3">
+      <span className="grid size-10 place-items-center rounded-xl" style={{ background: alfa(COLOR_FESTIVO, 0.14), color: COLOR_FESTIVO }}>
+        <Flag className="size-[18px]" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[14px] font-medium">Festivos</p>
+        <p className="text-[12.5px] leading-snug text-tinta-3">
+          {!estado.permiso
+            ? 'Para traer los festivos que ves en Google Calendar, AssistantPro necesita ver la lista de tus calendarios.'
+            : estado.calendarios.length > 0
+              ? `De ${enumerar(estado.calendarios)}${estado.actualizadoEn ? ` · traídos ${haceTiempo(estado.actualizadoEn)}` : ''}`
+              : estado.actualizadoEn
+                ? 'No tienes calendarios de festivos en Google Calendar.'
+                : 'Se traerán en la próxima sincronización.'}
+        </p>
+      </div>
+      {!estado.permiso && (
+        <Boton tamano="pequeno" variante="primario" onClick={onDarPermiso}>
+          Dar permiso
+        </Boton>
+      )}
+    </div>
   );
 }
 

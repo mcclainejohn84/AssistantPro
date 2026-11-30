@@ -69,7 +69,7 @@ Se hace una vez y tarda unos 10 minutos. Necesitas tu cuenta de Google.
 2. **Información de la aplicación:** nombre `AssistantPro` y tu correo como correo de asistencia.
 3. **Público:** elige **Externo**.
 4. **Datos de contacto:** tu correo. Acepta las condiciones y crea.
-5. En **Acceso a datos → Añadir o quitar permisos**, marca `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile` y `.../auth/calendar.events`, y guarda.
+5. En **Acceso a datos → Añadir o quitar permisos**, marca `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`, `.../auth/calendar.events` y `.../auth/calendar.calendarlist.readonly` (para traer tus festivos), y guarda.
 6. En **Público**, pulsa **Publicar aplicación** (pasa a "En producción"). Si la dejas "En prueba", Google retira el permiso del calendario cada 7 días.
 
 **3. Crea las credenciales**
@@ -97,6 +97,15 @@ Arranca con `pnpm dev` y pulsa **Entrar con Google**. Se abre tu navegador; elig
 Como la app no ha pasado la verificación de Google, verás el aviso **"Google no ha verificado esta aplicación"**. Es normal en una app personal: pulsa **Configuración avanzada → Ir a AssistantPro**. Google permite así hasta 100 usuarios.
 
 Como administrador entras con una cuenta nueva y vacía, y tu Google Calendar empieza a sincronizarse. La demo sigue en el modo local, tal y como estaba.
+
+**Festivos**
+
+Los festivos que ves en Google Calendar (los de tus calendarios de festivos, como «Festivos en España») salen también en el Calendario de AssistantPro. Para eso, AssistantPro tiene que poder ver la lista de tus calendarios. Si configuraste Google antes de la 0.3.10:
+
+1. En Google Cloud, **Google Auth Platform → Acceso a datos → Añadir o quitar permisos**, busca `calendar.calendarlist.readonly`, márcalo y guarda.
+2. En la app, **Ajustes → Tu cuenta → Festivos → Dar permiso**, y acepta en Google.
+
+Para añadir o quitar calendarios de festivos (por ejemplo, los de tu comunidad), hazlo en Google Calendar: **Configuración → Añadir calendario → Explorar calendarios de interés**. La app los trae cada 12 horas, o al pulsar **Sincronizar**.
 
 **Las siguientes veces no hace falta pasar por Google.** Este equipo recuerda tu cuenta: al cerrar sesión, la pantalla de entrada enseña **«Continuar como…»** y entras con un clic.
 
@@ -164,6 +173,7 @@ curl "localhost:3050/tareas?vista=hoy" -H "Authorization: Bearer $TOKEN"
 | `/notas` | Notas: listar y buscar (`?q=`, `?etiqueta=`), crear, editar y borrar |
 | `/tareas` | Tareas por vista (`?vista=hoy\|proximas\|pendientes\|completadas\|todas`), listas, resumen de hoy y `POST /tareas/:id/completar` |
 | `/citas` | Eventos del calendario entre dos días (`?desde=&hasta=`), crear, editar y borrar |
+| `GET /festivos` | Festivos de tus calendarios de festivos de Google entre dos días (`?desde=&hasta=`), solo lectura |
 | `/habitos` | Hábitos con rachas y cumplimiento, y `POST /habitos/:id/marcar` |
 | `/intereses`, `GET /noticias` | Temas que te interesan y su feed de noticias en tus idiomas (`?interes=`, `?limite=`) |
 | `POST /noticias/descartadas`, `DELETE /noticias/descartadas/:id` | «No me interesa» y deshacerlo |
@@ -203,6 +213,7 @@ pnpm version:nueva 0.3.0   # cambia la versión de todos los paquetes
 | No veo mis datos de antes en la cuenta de Google | Están en la demo: cierra sesión y pulsa **Entrar en modo local**. La cuenta de Google empieza vacía a propósito |
 | Google dice `redirect_uri_mismatch` | La URI de redireccionamiento del cliente de Google tiene que ser exactamente `http://127.0.0.1:3050/auth/google/callback` (con el puerto que uses) |
 | "Google no ha verificado esta aplicación" | Es normal en una app personal: **Configuración avanzada → Ir a AssistantPro** |
+| No salen los festivos | Mira **Ajustes → Tu cuenta → Festivos**. Si pide permiso, añade `calendar.calendarlist.readonly` en Google Cloud (ver [Festivos](#entrar-con-google)) y pulsa **Dar permiso**. Si dice que no tienes calendarios de festivos, añádelos en Google Calendar y pulsa **Sincronizar** |
 | El calendario dice "Sin permiso para tu calendario" | Al entrar no marcaste el acceso al calendario. Pulsa **Conectar** en Ajustes o en el Calendario y acéptalo |
 | No se puede arrancar: "Falta ADMIN_EMAIL" | Con Google configurado hace falta tu correo de administrador en `apps/server/.env` |
 | Has puesto Google en el `.env` y la app sigue entrando sola, sin "Entrar con Google" | Para `pnpm dev` (Ctrl+C) y vuelve a arrancarlo: el `.env` solo se lee al arrancar. Con Google, la app ya no entra sola: muestra las dos formas de entrar. Si sigues dentro, pulsa **Cerrar sesión** abajo en la barra lateral |

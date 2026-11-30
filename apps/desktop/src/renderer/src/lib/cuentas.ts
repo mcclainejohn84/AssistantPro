@@ -46,6 +46,7 @@ export function useSincronizarGoogle() {
       cliente.setQueryData(['google'], estado);
       if (estado.ultimoError) avisar(estado.ultimoError, 'error');
       void cliente.invalidateQueries({ queryKey: ['citas'] });
+      void cliente.invalidateQueries({ queryKey: ['festivos'] });
     },
     onError: (error) => avisar(mensajeDeError(error), 'error'),
   });
@@ -58,7 +59,7 @@ export function useDesconectarGoogle() {
     mutationFn: () => llamar('DELETE', '/calendario/google'),
     onSuccess: () => avisar('Google Calendar desconectado. Tus eventos siguen aquí.'),
     onError: (error) => avisar(mensajeDeError(error), 'error'),
-    onSettled: () => Promise.all(['google', 'yo'].map((clave) => cliente.invalidateQueries({ queryKey: [clave] }))),
+    onSettled: () => Promise.all(['google', 'yo', 'festivos'].map((clave) => cliente.invalidateQueries({ queryKey: [clave] }))),
   });
 }
 

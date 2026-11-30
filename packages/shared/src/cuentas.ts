@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { EstadoFestivos } from './festivos';
 
 /** Papel de cada usuario: el administrador invita y gestiona el acceso de los demás. */
 export const ROLES = ['admin', 'usuario'] as const;
@@ -49,6 +50,8 @@ export interface EstadoCalendarioGoogle {
   ultimoError: string | null;
   /** Si el error tiene arreglo fuera de la app: qué hacer y dónde (p. ej. habilitar la API en Google Cloud). */
   ayuda: { texto: string; url: string } | null;
+  /** Los festivos de tus calendarios de festivos de Google. */
+  festivos: EstadoFestivos;
 }
 
 export interface Yo {

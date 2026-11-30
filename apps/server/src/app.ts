@@ -9,6 +9,7 @@ import { rutasCambios } from './cambios/rutas';
 import type { Cifrador } from './cifrado';
 import { rutasCitas } from './citas/rutas';
 import { rutasAdministracion } from './cuentas/rutas';
+import { rutasFestivos } from './festivos/rutas';
 import type { BaseDeDatos } from './db/conexion';
 import { ErrorApi } from './errores';
 import { crearAccesoGoogle, type AccesoGoogle } from './google/acceso';
@@ -207,6 +208,7 @@ export function construirApp({
     await privado.register(rutasNotas(db));
     await privado.register(rutasTareas(db));
     await privado.register(rutasCitas(db, sincronizador ?? undefined));
+    await privado.register(rutasFestivos(db));
     await privado.register(rutasHabitos(db));
     await privado.register(rutasIntereses(db, traducir, limite));
     await privado.register(rutasNoticias(db, noticias, traducir, limite));

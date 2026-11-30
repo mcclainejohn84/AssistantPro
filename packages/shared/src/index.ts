@@ -5,6 +5,7 @@ export * from './apariencia';
 export * from './notas';
 export * from './tareas';
 export * from './citas';
+export * from './festivos';
 export * from './habitos';
 export * from './noticias';
 export * from './progreso';

@@ -75,7 +75,7 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 
 ## Google Calendar
 
-- Permisos que se piden: `openid`, `email`, `profile` y `calendar.events` (eventos de tus calendarios). Nada de Gmail, Drive ni contactos.
+- Permisos que se piden: `openid`, `email`, `profile`, `calendar.events` (eventos de tus calendarios) y `calendar.calendarlist.readonly` (ver la lista de tus calendarios, para encontrar los de festivos). Nada de Gmail, Drive ni contactos.
 - El token de refresco se guarda **cifrado con AES-256-GCM** (clave `CLAVE_CIFRADO`); el de acceso (una hora) solo vive en memoria.
 - Si Google retira el permiso, la app lo detecta y pide volver a entrar. Al desconectar, se revoca el token en Google.
 - Si Google rechaza una llamada, se guarda solo el código del motivo (por ejemplo `SERVICE_DISABLED`, si la API de Calendar no está habilitada) y se enseña un mensaje en español con qué hacer. Nunca se guarda el mensaje ni el cuerpo de la respuesta de Google.
@@ -83,6 +83,13 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - Solo se envían a Google los eventos que creas o cambias **después** de conectar; los datos de ejemplo nunca se suben.
 - El texto que llega de Google (títulos, descripciones) se recorta y se muestra siempre como texto, nunca como HTML.
 - El color de un evento que llega de Google (`colorId`) solo se usa si es uno de los 11 conocidos; cualquier otro valor se ignora. A Google solo se envía uno de esos 11.
+- **Festivos** (desde la 0.3.10):
+  - De la lista de calendarios solo se usan los de festivos de Google (id con la forma `…#holiday@group.v.calendar.google.com`, comprobada con una expresión estricta). El resto de tus calendarios no se lee ni se guarda, ni siquiera su nombre.
+  - El id del calendario va a la dirección de la API de Google ya comprobado y codificado; el servidor de destino es siempre `www.googleapis.com`.
+  - Son de solo lectura: no hay ninguna ruta para cambiarlos y nunca se envían a Google.
+  - Límites: 10 calendarios, 2.000 festivos y una ventana de 60 días atrás a 400 adelante. Se traen cada 12 horas; si falla, se reintenta a la hora, sin estropear la sincronización de los eventos.
+  - Si Google dice que falta el permiso, se deja de pedir hasta que vuelvas a darlo.
+  - Al desconectar Google Calendar se borran.
 
 ## Servidor
 
@@ -142,6 +149,7 @@ Si un secreto llega a subirse a GitHub, **no basta con borrarlo**: hay que cambi
 - **Fechas de día completo**: se interpretan con la zona horaria del servidor. En la nube habrá que guardarla por usuario.
 - **Sin RLS todavía**: el aislamiento depende del código (con pruebas que lo comprueban). Se añadirá RLS en Postgres con el paso a Neon.
 - **App sin firmar**: el Mac pedirá confirmación al abrirla. Firmar con Apple y Microsoft queda para cuando haya instaladores.
+- **Menos permiso a Google** (antes de invitar a desconocidos): pasar de `calendar.events` a `calendar.events.owned`. Para seguir leyendo los festivos habría que añadir `calendar.events.public.readonly`.
 - **Datos personales de otras personas**: antes de invitar a gente fuera de tu círculo, hace falta una política de privacidad y la opción de descargar y borrar la cuenta (RGPD).
 - **Copias de seguridad**: en local, la carpeta `.datos-dev`. En la nube, las de Neon.
 - **Detrás del proxy de la nube** (hito 4) habrá que configurar `trustProxy` para que los límites de peticiones vean la IP real y no la del proxy.
@@ -164,6 +172,17 @@ Revisión de todos los cambios con el plugin **securitymaxxing** (`/securitymaxx
 | Baja | Un usuario sin acceso seguía sincronizando su Google Calendar | Se le retira el permiso de Google al quitarle el acceso y no se sincroniza |
 
 - **Pendiente para la nube:** `trustProxy` y el límite por IP de los inicios de sesión a medias (ver "Lo que falta").
+
+### 0.3.10 — 30 de noviembre de 2026
+
+Revisión del cambio «festivos de Google» con el método de securitymaxxing (permiso nuevo, datos que llegan de Google, ruta nueva):
+- **Permiso nuevo** `calendar.calendarlist.readonly`: solo lectura de la lista de calendarios. De ella solo se guardan los calendarios de festivos.
+- **Datos de Google hacia una URL** (el id del calendario): comprobados con una expresión estricta y codificados; el servidor de destino es fijo. No hay forma de dirigir la petición a otro sitio.
+- **Ruta nueva** `GET /festivos`: filtra por el usuario de la sesión, valida las fechas con Zod, limita el rango a 400 días y el resultado a 500. Está en la prueba de aislamiento.
+- **Texto de Google** (nombre y descripción): se recorta y se muestra como texto, nunca como HTML.
+- **Registro:** si falla, solo se anota el usuario, el código HTTP y el motivo de Google.
+
+Sin problemas que bloqueen.
 
 ### 0.3.8 — 29 de noviembre de 2026
 

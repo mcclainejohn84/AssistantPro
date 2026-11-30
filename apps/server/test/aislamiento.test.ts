@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fechaLocal, sumarDias } from '@asistente/shared';
+import { reemplazarFestivos } from '../src/festivos/servicio';
 import { crearEntorno, type Entorno } from './entorno';
 import { identidad } from './google-falso';
 
@@ -45,6 +46,12 @@ beforeAll(async () => {
   await ana.peticion({ method: 'POST', url: `/tareas/${ids.tarea}/completar`, payload: { completada: true } });
   await ana.peticion({ method: 'POST', url: `/habitos/${ids.habito}/marcar`, payload: { hecho: true } });
   await ana.peticion({ method: 'PATCH', url: '/ajustes', payload: { nombre: 'Ana' } });
+  // Los festivos llegan de Google, no de una ruta: se guardan directamente.
+  ids.festivo = 'f1e57e0de0a0a000';
+  await reemplazarFestivos(entorno.db, ana.usuarioId, [
+    { id: ids.festivo, nombre: 'Festivo de Ana', detalle: null, tipo: 'festivo', fecha: hoy, fechaFin: hoy, calendario: 'Festivos de Ana' },
+  ]);
+  expect((await ana.peticion({ method: 'GET', url: `/festivos?desde=${hoy}&hasta=${hoy}` })).json().festivos).toHaveLength(1);
 });
 afterAll(async () => {
   await entorno.cerrar();
@@ -60,6 +67,7 @@ describe('aislamiento entre usuarios', () => {
       '/tareas?vista=hoy',
       '/tareas?vista=completadas',
       `/citas?desde=${sumarDias(hoy, -1)}&hasta=${sumarDias(hoy, 1)}`,
+      `/festivos?desde=${sumarDias(hoy, -1)}&hasta=${sumarDias(hoy, 1)}`,
       '/habitos?archivados=si',
       '/intereses',
       '/cambios',

@@ -32,7 +32,7 @@ export const rutasCalendarioGoogle =
       const { almacen: cuentas, sincronizador: sincronizar } = exigirGoogle();
       const { usuarioId } = contextoDe(peticion);
       try {
-        await sincronizar.sincronizar(usuarioId);
+        await sincronizar.sincronizar(usuarioId, { festivos: true });
       } catch {
         // El detalle queda en el estado (ultimoError) y en el registro del servidor.
       }

@@ -23,6 +23,7 @@ import type {
   Prioridad,
   Rol,
   TablaSincronizada,
+  TipoFestivo,
   TipoPuntos,
 } from '@asistente/shared';
 
@@ -91,6 +92,8 @@ export const cuentasGoogle = pgTable('cuentas_google', {
   ultimoIntento: marcaDeTiempo('ultimo_intento'),
   /** Google rechazó el token: hay que volver a entrar con Google. */
   necesitaReconectar: boolean('necesita_reconectar').notNull().default(false),
+  /** Última vez que se trajeron los festivos de sus calendarios de festivos. */
+  festivosActualizadosEn: marcaDeTiempo('festivos_actualizados_en'),
 });
 
 /** Cada equipo con sesión abierta. Nunca se guarda el token, solo su huella (SHA-256). */
@@ -218,6 +221,28 @@ export const citas = pgTable(
     index('citas_inicio_idx').on(t.usuarioId, t.inicio),
     uniqueIndex('citas_google_idx').on(t.usuarioId, t.googleEventoId),
   ],
+);
+
+/**
+ * Festivos de los calendarios de festivos de Google del usuario. Solo lectura: se sustituyen
+ * enteros cada vez que se traen, así que no llevan versión ni registro de cambios.
+ */
+export const festivos = pgTable(
+  'festivos',
+  {
+    usuarioId: uuid('usuario_id')
+      .notNull()
+      .references(() => usuarios.id, { onDelete: 'cascade' }),
+    /** Huella del calendario y del evento de Google (o del festivo de ejemplo). */
+    id: text('id').notNull(),
+    nombre: text('nombre').notNull(),
+    detalle: text('detalle'),
+    tipo: text('tipo').$type<TipoFestivo>().notNull(),
+    fecha: date('fecha', { mode: 'string' }).notNull(),
+    fechaFin: date('fecha_fin', { mode: 'string' }).notNull(),
+    calendario: text('calendario').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.usuarioId, t.id] }), index('festivos_fecha_idx').on(t.usuarioId, t.fecha)],
 );
 
 /** Lista de tareas pendientes (to-do). */

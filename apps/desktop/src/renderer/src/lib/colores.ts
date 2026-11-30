@@ -22,6 +22,10 @@ export const COLOR: Record<Color, string> = {
 
 export const ACENTO = '#ffb547';
 
+/** Los festivos, en rojo como en los calendarios de papel; las celebraciones (no festivas), discretas. */
+export const COLOR_FESTIVO = COLOR.rojo;
+export const COLOR_CELEBRACION = COLOR.arena;
+
 /** Nombre y color (en hexadecimal) de cada categoría de evento. */
 export const CATEGORIA = Object.fromEntries(
   Object.entries(CATEGORIAS).map(([clave, { nombre, color }]) => [clave, { nombre, color: COLOR[color] }]),

@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión actual: 0.3.9 (30 de noviembre de 2026)
+Versión actual: 0.3.10 (30 de noviembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, un feed de noticias con foto en tus idiomas, notas y un sistema de puntos y niveles.
 
@@ -54,6 +54,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
   - 11 categorías (Personal, Trabajo, Salud, Deporte, Estudios, Familia, Social, Ocio, Viajes, Hogar y Finanzas), cada una con su color e icono.
   - Cada evento puede llevar su propio color (16) e icono (67).
   - Con **Google Calendar** conectado, los eventos y su color van y vienen en los dos sentidos (cada 5 minutos y al momento tras cada cambio).
+  - Los **festivos** de tus calendarios de festivos de Google salen en el mes (en rojo), en el panel del día y en Inicio.
 - **Hábitos:** las tareas diarias permanentes ("15 minutos de ejercicio todos los días"), con 16 colores y 67 iconos, días de la semana, racha, mejor racha, cumplimiento a 30 días y mapa de las últimas 8 semanas.
 - **Noticias:**
   - Un feed con foto de los temas que tú escribes, en tus idiomas (hasta 4 de español, inglés, francés, alemán, italiano y portugués).
@@ -75,7 +76,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 - API para cuentas, invitaciones, Google Calendar, notas, tareas, eventos, hábitos, temas, noticias, progreso, captura y ajustes (ver README).
 - Cada registro tiene dueño, versión y borrado lógico, y cada cambio se anota en el registro de cambios del usuario: la base de la sincronización entre equipos.
 - Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`. Las bases de datos de la 0.1.x y 0.2.x se actualizan solas.
-- 181 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
+- 188 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
 
 ## Limitaciones conocidas
 
@@ -90,6 +91,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
   - Los eventos que ya tenías en la app antes de conectar no se suben a Google.
   - Los datos de ejemplo no se suben nunca.
   - Google solo tiene 11 colores: cada color de la app se ve allí con el más parecido. Los iconos y las categorías solo existen en la app.
+  - Los festivos son de solo lectura y se traen cada 12 horas (o al pulsar Sincronizar). Solo los de calendarios de festivos de Google; las fiestas locales de tu ciudad no están en ellos.
 - **Captura rápida con reglas**, no con IA: entiende frases habituales, no cualquier frase. Claude llega en el hito 5.
 - **Noticias:**
   - Necesitan internet; sin conexión se ven titulares de ejemplo, marcados como tales.
@@ -101,10 +103,10 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 
 ## Siguiente paso
 
-1. Probar la 0.3.9:
-   - En Hábitos, crear uno con los colores e iconos nuevos.
-   - En el Calendario, cambiar el color y el icono de un evento y ver el color en Google Calendar (con tu cuenta de Google, no en la demo).
-   - Cambiar el color de un evento en Google y ver que llega a la app.
+1. Activar los festivos (0.3.10):
+   - En Google Cloud, añadir el permiso `calendar.calendarlist.readonly` (Google Auth Platform → Acceso a datos).
+   - En la app, Ajustes → Tu cuenta → Festivos → **Dar permiso**.
+   - Probar también lo de la 0.3.9: colores e iconos nuevos, y el color de los eventos en Google Calendar.
 2. Hito 4, la nube. Hace falta:
    - [ ] Cuenta en Oracle Cloud (pide tarjeta para verificar; no cobra si nos quedamos en lo gratuito).
    - [ ] Cuenta en Neon.

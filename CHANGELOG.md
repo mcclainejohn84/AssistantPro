@@ -2,6 +2,24 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.10] - 2026-11-30
+
+Los festivos de Google Calendar, también en la app.
+
+### Añadido
+- **Festivos.** Los festivos de tus calendarios de festivos de Google (por ejemplo, «Festivos en España», o los de tu comunidad si los añadiste) salen en el Calendario:
+  - en el mes, con el número del día en rojo;
+  - en el panel del día, con el calendario del que vienen y, si Google lo dice, de dónde es el festivo;
+  - en la agenda de Inicio, hoy y mañana.
+  - Las celebraciones que no son festivas (Nochebuena, San Valentín…) se ven más discretas.
+  - Son de solo lectura: se cambian en Google Calendar. No dan puntos ni se envían a Google.
+  - Se traen cada 12 horas, y también al pulsar **Sincronizar**.
+- **Ajustes → Tu cuenta → Festivos:** de qué calendarios vienen y cuándo se trajeron, o el botón **Dar permiso** si falta.
+- Permiso nuevo de Google: ver la lista de tus calendarios (`calendar.calendarlist.readonly`), para encontrar los de festivos. Hay que añadirlo en Google Cloud (ver README).
+- La demo trae los festivos nacionales de España como ejemplo.
+- Ruta `GET /festivos` y migración `0009`.
+- 7 pruebas nuevas (188 en total), además del aislamiento entre usuarios y los calendarios que no se deben leer.
+
 ## [0.3.9] - 2026-11-30
 
 Más colores y más iconos.

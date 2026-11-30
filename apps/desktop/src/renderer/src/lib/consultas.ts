@@ -5,6 +5,7 @@ import type {
   CitaCrear,
   CitaEditar,
   FeedNoticias,
+  Festivo,
   HabitoConEstadisticas,
   HabitoCrear,
   HabitoEditar,
@@ -139,6 +140,15 @@ export function useCitas(desde: string, hasta: string) {
   return useQuery({
     queryKey: ['citas', desde, hasta],
     queryFn: async () => (await llamar<{ citas: Cita[] }>('GET', `/citas?desde=${desde}&hasta=${hasta}`)).citas,
+  });
+}
+
+/** Festivos de tus calendarios de festivos de Google (solo lectura). Cambian poco: se guardan un rato. */
+export function useFestivos(desde: string, hasta: string) {
+  return useQuery({
+    queryKey: ['festivos', desde, hasta],
+    queryFn: async () => (await llamar<{ festivos: Festivo[] }>('GET', `/festivos?desde=${desde}&hasta=${hasta}`)).festivos,
+    staleTime: 10 * 60_000,
   });
 }
 

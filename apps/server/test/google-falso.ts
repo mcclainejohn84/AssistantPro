@@ -26,6 +26,10 @@ export function crearGoogleFalso() {
   let syncTokenCaducado = false;
   let falloSiguiente: ErrorGoogle | null = null;
 
+  // Otros calendarios de la lista del usuario (p. ej. los de festivos), con sus eventos.
+  const otrosCalendarios = new Map<string, { nombre: string; eventos: EventoGoogle[] }>();
+  let falloFestivos: ErrorGoogle | null = null;
+
   const guardar = (evento: EventoGoogle) => {
     version += 1;
     const conVersion = { ...evento, etag: `"e${version}"`, version };
@@ -106,6 +110,30 @@ export function crearGoogleFalso() {
       return { items, nextSyncToken: `v${version}` };
     },
 
+    async listarCalendarios() {
+      llamadas.push('listar-calendarios');
+      if (falloFestivos) {
+        const fallo = falloFestivos;
+        falloFestivos = null;
+        throw fallo;
+      }
+      return [
+        { id: 'persona@ejemplo.com', summary: 'Mi calendario' },
+        ...[...otrosCalendarios].map(([id, { nombre }]) => ({ id, summary: nombre })),
+      ];
+    },
+
+    async listarFestivos(_token, calendarioId, { timeMin, timeMax }) {
+      llamadas.push(`listar-festivos:${calendarioId}`);
+      const calendario = otrosCalendarios.get(calendarioId);
+      if (!calendario) throw new ErrorGoogle('No existe', 404);
+      const dentro = (evento: EventoGoogle) => {
+        const inicio = evento.start?.date ?? evento.start?.dateTime ?? '';
+        return inicio >= timeMin.slice(0, 10) && inicio <= timeMax.slice(0, 10);
+      };
+      return calendario.eventos.filter(dentro);
+    },
+
     async crearEvento(_token, entrada) {
       llamadas.push('crear');
       return sinVersion(guardar(deEntrada(`g${siguienteId++}`, entrada)));
@@ -149,6 +177,15 @@ export function crearGoogleFalso() {
       falloSiguiente = new ErrorGoogle(`Google respondió ${estado} (PERMISSION_DENIED)`, estado, 'PERMISSION_DENIED', motivo);
     },
     revocarTodo: (refreshToken: string) => revocados.add(refreshToken),
+    /** Añade (o cambia) un calendario a la lista del usuario en Google, con sus eventos. */
+    ponerCalendario: (id: string, nombre: string, eventosDelCalendario: EventoGoogle[]) => {
+      otrosCalendarios.set(id, { nombre, eventos: eventosDelCalendario });
+    },
+    quitarCalendario: (id: string) => otrosCalendarios.delete(id),
+    /** La próxima lectura de la lista de calendarios falla como lo haría Google. */
+    fallarFestivosConMotivo: (motivo: string, estado = 403) => {
+      falloFestivos = new ErrorGoogle(`Google respondió ${estado} (PERMISSION_DENIED)`, estado, 'PERMISSION_DENIED', motivo);
+    },
   };
 }
 

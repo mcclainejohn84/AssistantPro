@@ -51,6 +51,7 @@ export const RUTAS: RutaPublicada[] = [
   { metodo: 'POST', ruta: '/citas', descripcion: 'Crea un evento', conToken: true },
   { metodo: 'PATCH', ruta: '/citas/:id', descripcion: 'Cambia un evento', conToken: true },
   { metodo: 'DELETE', ruta: '/citas/:id', descripcion: 'Borra un evento', conToken: true },
+  { metodo: 'GET', ruta: '/festivos', descripcion: 'Festivos de tus calendarios de festivos de Google entre dos días (?desde=, ?hasta=)', conToken: true },
   { metodo: 'GET', ruta: '/habitos', descripcion: 'Hábitos diarios con rachas y cumplimiento', conToken: true },
   { metodo: 'POST', ruta: '/habitos', descripcion: 'Crea un hábito', conToken: true },
   { metodo: 'PATCH', ruta: '/habitos/:id', descripcion: 'Cambia o archiva un hábito', conToken: true },

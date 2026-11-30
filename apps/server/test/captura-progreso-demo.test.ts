@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { nivelDeXp, PUNTOS, xpParaNivel, type Progreso, type ResultadoCaptura } from '@asistente/shared';
+import { fechaLocal, nivelDeXp, PUNTOS, sumarDias, xpParaNivel, type Progreso, type ResultadoCaptura } from '@asistente/shared';
 import { cargarDemo } from '../src/demo/cargar';
 import { ID_PROPIETARIO } from '../src/db/schema';
 import { crearEntorno, type Entorno } from './entorno';
@@ -102,6 +102,10 @@ describe('datos de demostración y progreso', () => {
     expect(restablecer.statusCode).toBe(200);
     const todas = (await entorno.peticion({ method: 'GET', url: '/tareas?vista=todas' })).json().tareas;
     expect(todas.map((tarea: { titulo: string }) => tarea.titulo)).not.toContain('Extra');
+    // La demo trae festivos de ejemplo (en un año siempre cae una Navidad), sin repetirlos al restablecer.
+    const hoy = fechaLocal();
+    const festivos = (await entorno.peticion({ method: 'GET', url: `/festivos?desde=${hoy}&hasta=${sumarDias(hoy, 365)}` })).json().festivos;
+    expect(festivos.filter((festivo: { nombre: string }) => festivo.nombre === 'Navidad')).toHaveLength(1);
   });
 
   it('guarda el nombre en los ajustes', async () => {

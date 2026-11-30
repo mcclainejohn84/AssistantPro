@@ -22,6 +22,7 @@ import {
   capturas,
   citas,
   cuentasGoogle,
+  festivos,
   habitoRegistros,
   habitos,
   intereses,
@@ -30,6 +31,7 @@ import {
   recordatorios,
   tareas,
 } from '../db/schema';
+import { idDeFestivo } from '../festivos/servicio';
 import { INTERESES_INICIALES } from '../intereses/iniciales';
 import type { Contexto } from '../sincronizado';
 
@@ -183,6 +185,65 @@ const CITAS_SEMANALES: [string, CategoriaCita, number, string, number, string | 
   ['Clase de cocina', 'ocio', 6, hora(11), 120, null, { color: 'naranja', icono: 'utensils' }],
 ];
 
+/** Festivos nacionales de España de fecha fija: [mes-día, nombre, ¿celebración?] */
+const FESTIVOS_FIJOS: [string, string, boolean][] = [
+  ['01-01', 'Año Nuevo', false],
+  ['01-06', 'Epifanía del Señor', false],
+  ['02-14', 'San Valentín', true],
+  ['05-01', 'Fiesta del Trabajo', false],
+  ['08-15', 'Asunción de la Virgen', false],
+  ['10-12', 'Fiesta Nacional de España', false],
+  ['11-01', 'Día de Todos los Santos', false],
+  ['12-06', 'Día de la Constitución Española', false],
+  ['12-08', 'Inmaculada Concepción', false],
+  ['12-24', 'Nochebuena', true],
+  ['12-25', 'Navidad', false],
+  ['12-31', 'Nochevieja', true],
+];
+
+/** Domingo de Pascua (algoritmo de Meeus/Jones/Butcher), para el Viernes Santo. */
+function domingoDePascua(anio: number): string {
+  const a = anio % 19;
+  const b = Math.floor(anio / 100);
+  const c = anio % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31);
+  const dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+}
+
+/** Festivos de ejemplo (como los de «Festivos en España» de Google) entre dos días. */
+function festivosDeEjemplo(desde: string, hasta: string) {
+  const filas = [];
+  for (let anio = Number(desde.slice(0, 4)); anio <= Number(hasta.slice(0, 4)); anio++) {
+    const delAnio: [string, string, boolean][] = [
+      ...FESTIVOS_FIJOS.map(([dia, nombre, celebracion]): [string, string, boolean] => [`${anio}-${dia}`, nombre, celebracion]),
+      [sumarDias(domingoDePascua(anio), -2), 'Viernes Santo', false],
+    ];
+    for (const [fecha, nombre, celebracion] of delAnio) {
+      if (fecha < desde || fecha > hasta) continue;
+      filas.push({
+        id: idDeFestivo('ejemplo', `${fecha} ${nombre}`),
+        nombre,
+        detalle: celebracion ? 'Celebración' : 'Festivo público',
+        tipo: celebracion ? ('celebracion' as const) : ('festivo' as const),
+        fecha,
+        fechaFin: fecha,
+        calendario: 'Festivos en España (ejemplo)',
+      });
+    }
+  }
+  return filas;
+}
+
 const NOTAS: [string, string[], number][] = [
   ['Ideas para el pitch: empezar con el problema, demo en vivo de la captura rápida y cerrar con la hoja de ruta.', ['trabajo', 'pitch'], 0],
   ['Idea: regalar a Laura un curso de cerámica.', ['regalos'], 2],
@@ -214,6 +275,7 @@ export async function restablecerDemo(db: BaseDeDatos, contexto: Contexto, ahora
     await tx.delete(habitos).where(eq(habitos.usuarioId, delUsuario));
     await tx.delete(tareas).where(eq(tareas.usuarioId, delUsuario));
     await tx.delete(citas).where(eq(citas.usuarioId, delUsuario));
+    await tx.delete(festivos).where(eq(festivos.usuarioId, delUsuario));
     await tx.delete(notas).where(eq(notas.usuarioId, delUsuario));
     await tx.delete(recordatorios).where(eq(recordatorios.usuarioId, delUsuario));
     await tx.delete(capturas).where(eq(capturas.usuarioId, delUsuario));
@@ -404,6 +466,10 @@ export async function cargarDemo(db: BaseDeDatos, contexto: Contexto, ahora = ne
         await anotar(tx, contexto, 'citas', fila!.id);
       }
     }
+
+    // Festivos (en la demo no hay Google: son de ejemplo)
+    const deEjemplo = festivosDeEjemplo(sumarDias(hoy, -60), sumarDias(hoy, 400));
+    if (deEjemplo.length > 0) await tx.insert(festivos).values(deEjemplo.map((festivo) => ({ ...festivo, usuarioId })));
 
     // Notas
     for (const [texto, etiquetas, haceDias] of NOTAS) {

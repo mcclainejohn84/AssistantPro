@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, MapPin, Plus } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, Flag, MapPin, Plus } from 'lucide-react';
 import { CATEGORIAS, CATEGORIAS_CITA, desdeFechaLocal, diaSemanaIso, fechaLocal, sumarDias, type Cita } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
 import { EstadoGoogle } from '@/componentes/EstadoGoogle';
+import { ChipFestivo, esFestivo, festivosPorDia, TarjetaFestivo } from '@/componentes/festivos';
 import { FormularioEvento } from '@/componentes/FormularioEvento';
 import { ICONO, iconoEvento } from '@/componentes/iconos';
 import { Boton, Pildora, unir, Vacio } from '@/componentes/ui';
-import { CATEGORIA, colorEvento } from '@/lib/colores';
-import { useCitas } from '@/lib/consultas';
+import { alfa, CATEGORIA, COLOR_FESTIVO, colorEvento } from '@/lib/colores';
+import { useCitas, useFestivos } from '@/lib/consultas';
 import { conMayuscula, hora, mesYAnio, plural } from '@/lib/formato';
 
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -43,6 +44,8 @@ export function Calendario({ onCapturar }: PropsPagina) {
   const inicioCuadricula = sumarDias(mes, -(diaSemanaIso(mes) - 1));
   const finCuadricula = sumarDias(inicioCuadricula, 41);
   const { data: citas } = useCitas(inicioCuadricula, finCuadricula);
+  const { data: festivos } = useFestivos(inicioCuadricula, finCuadricula);
+  const festivosDelDia = useMemo(() => festivosPorDia(festivos), [festivos]);
 
   const porDia = useMemo(() => {
     const mapa = new Map<string, Cita[]>();
@@ -56,13 +59,15 @@ export function Calendario({ onCapturar }: PropsPagina) {
   }, [citas]);
 
   const delMes = (citas ?? []).filter((cita) => fechaLocal(new Date(cita.inicio)).startsWith(mes.slice(0, 7))).length;
+  const festivosDelMes = (festivos ?? []).filter((festivo) => festivo.tipo === 'festivo' && festivo.fecha.startsWith(mes.slice(0, 7))).length;
   const delDia = porDia.get(seleccionado) ?? [];
+  const festivosSeleccionado = festivosDelDia.get(seleccionado) ?? [];
 
   return (
     <>
       <Cabecera
         titulo="Calendario"
-        subtitulo={`${mesYAnio(desdeFechaLocal(mes))} · ${plural(delMes, 'evento')}`}
+        subtitulo={`${mesYAnio(desdeFechaLocal(mes))} · ${plural(delMes, 'evento')}${festivosDelMes ? ` · ${plural(festivosDelMes, 'festivo')}` : ''}`}
         onCapturar={onCapturar}
         acciones={
           <div className="flex items-center gap-2">
@@ -105,8 +110,12 @@ export function Calendario({ onCapturar }: PropsPagina) {
               const dia = sumarDias(inicioCuadricula, i);
               const deEsteMes = dia.startsWith(mes.slice(0, 7));
               const eventos = porDia.get(dia) ?? [];
+              const festivosDia = festivosDelDia.get(dia) ?? [];
+              const festivo = esFestivo(festivosDia);
               const esHoy = dia === hoy;
               const elegido = dia === seleccionado;
+              const visibles = festivosDia.length + eventos.length;
+              const huecoEventos = Math.max(0, 3 - festivosDia.length);
               return (
                 <button
                   key={dia}
@@ -117,16 +126,21 @@ export function Calendario({ onCapturar }: PropsPagina) {
                     elegido ? 'bg-elevado/70' : 'hover:bg-elevado/35',
                     !deEsteMes && 'opacity-40',
                   )}
+                  style={festivo && !elegido ? { background: alfa(COLOR_FESTIVO, 0.045) } : undefined}
                 >
                   <span
                     className={unir(
                       'cifra mb-0.5 grid size-7 place-items-center rounded-full text-[13px]',
-                      esHoy ? 'bg-acento font-semibold text-fondo' : elegido ? 'text-tinta' : 'text-tinta-2',
+                      esHoy ? 'bg-acento font-semibold text-fondo' : festivo ? 'font-semibold' : elegido ? 'text-tinta' : 'text-tinta-2',
                     )}
+                    style={festivo && !esHoy ? { color: COLOR_FESTIVO } : undefined}
                   >
                     {Number(dia.slice(8))}
                   </span>
-                  {eventos.slice(0, 3).map((cita) => {
+                  {festivosDia.slice(0, 3).map((festivoDia) => (
+                    <ChipFestivo key={festivoDia.id} festivo={festivoDia} />
+                  ))}
+                  {eventos.slice(0, huecoEventos).map((cita) => {
                     const color = colorEvento(cita);
                     const Icono = iconoEvento(cita);
                     return cita.todoElDia ? (
@@ -146,7 +160,7 @@ export function Calendario({ onCapturar }: PropsPagina) {
                       </span>
                     );
                   })}
-                  {eventos.length > 3 && <span className="px-1.5 text-[11px] text-tinta-3">+{eventos.length - 3} más</span>}
+                  {visibles > 3 && <span className="px-1.5 text-[11px] text-tinta-3">+{visibles - 3} más</span>}
                 </button>
               );
             })}
@@ -160,7 +174,10 @@ export function Calendario({ onCapturar }: PropsPagina) {
             </p>
             <h2 className="titulo-display mt-1 text-[30px]">{format(desdeFechaLocal(seleccionado), "d 'de' MMMM", { locale: es })}</h2>
             <div className="mt-5 flex flex-col gap-2.5">
-              {delDia.length === 0 ? (
+              {festivosSeleccionado.map((festivo) => (
+                <TarjetaFestivo key={festivo.id} festivo={festivo} />
+              ))}
+              {delDia.length === 0 && festivosSeleccionado.length === 0 ? (
                 <Vacio icono={<CalendarDays className="size-6" />} titulo="Sin eventos" texto="Haz doble clic en un día o usa ⌘K para añadir uno." />
               ) : (
                 delDia.map((cita) => {
@@ -215,10 +232,14 @@ export function Calendario({ onCapturar }: PropsPagina) {
                   </Pildora>
                 );
               })}
+              <Pildora color={COLOR_FESTIVO}>
+                <Flag className="size-3" />
+                Festivo
+              </Pildora>
             </div>
             <p className="mt-4 text-[12.5px] leading-relaxed text-tinta-3">
               Cada evento puede tener su propio color e icono. Con Google Calendar conectado, lo que cambies aquí o en Google (también el
-              color) aparece en los dos sitios en unos minutos.
+              color) aparece en los dos sitios en unos minutos, y los festivos de tus calendarios de festivos de Google se ven aquí.
             </p>
           </section>
         </aside>

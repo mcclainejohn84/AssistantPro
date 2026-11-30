@@ -5,11 +5,14 @@ import { registrarCambio } from '../cambios/registro';
 import type { Cifrador } from '../cifrado';
 import type { BaseDeDatos, Transaccion } from '../db/conexion';
 import { citas, cuentasGoogle, usuarios } from '../db/schema';
+import { borrarFestivos, calendariosDeFestivos, festivoDesdeGoogle, MAX_FESTIVOS, reemplazarFestivos } from '../festivos/servicio';
 import { colorDesdeGoogle, colorIdDeCita } from './colores';
 import { tablaSincronizada, type Contexto } from '../sincronizado';
 import {
   ALCANCE_CALENDARIO,
+  ALCANCE_LISTA_CALENDARIOS,
   ErrorGoogle,
+  ID_CALENDARIO_FESTIVOS,
   type EventoGoogle,
   type EventoGoogleEntrada,
   type ProveedorGoogle,
@@ -25,6 +28,12 @@ const MAX_PAGINAS = 20;
 const MAX_ENVIOS = 100;
 const LARGO_TITULO = 200;
 const LARGO_TEXTO = 5000;
+/** Los festivos casi nunca cambian: se traen cada 12 horas (o al pulsar Sincronizar). */
+const CADA_FESTIVOS_MS = 12 * 3_600_000;
+/** Si traerlos falla, no se vuelve a intentar hasta pasada una hora. */
+const REINTENTO_FESTIVOS_MS = 3_600_000;
+/** Como mucho, tantos calendarios de festivos por usuario. */
+const MAX_CALENDARIOS_FESTIVOS = 10;
 
 /** Motivos de Google que piden volver a dar el permiso del calendario. */
 const MOTIVOS_SIN_PERMISO = new Set(['ACCESS_TOKEN_SCOPE_INSUFFICIENT', 'insufficientPermissions']);
@@ -139,6 +148,11 @@ export function crearAlmacenGoogle({ db, proveedor, cifrador }: { db: BaseDeDato
         ayuda: apiDeshabilitada
           ? { texto: 'Abrir la API de Calendar en Google Cloud', url: urlApiCalendario(proveedor.proyecto) }
           : null,
+        festivos: {
+          permiso: !!cuenta?.refreshTokenCifrado && cuenta.alcances.split(' ').includes(ALCANCE_LISTA_CALENDARIOS),
+          calendarios: cuenta ? await calendariosDeFestivos(db, usuarioId) : [],
+          actualizadoEn: cuenta?.festivosActualizadosEn?.toISOString() ?? null,
+        },
       };
     },
 
@@ -147,7 +161,7 @@ export function crearAlmacenGoogle({ db, proveedor, cifrador }: { db: BaseDeDato
       accesos.delete(usuarioId);
     },
 
-    /** Retira el permiso en Google y olvida los tokens. Los eventos ya traídos se quedan. */
+    /** Retira el permiso en Google y olvida los tokens. Los eventos ya traídos se quedan; los festivos se quitan. */
     async desconectar(usuarioId: string): Promise<void> {
       const [cuenta] = await db.select().from(cuentasGoogle).where(eq(cuentasGoogle.usuarioId, usuarioId));
       accesos.delete(usuarioId);
@@ -160,6 +174,7 @@ export function crearAlmacenGoogle({ db, proveedor, cifrador }: { db: BaseDeDato
       }
       await db.delete(cuentasGoogle).where(eq(cuentasGoogle.usuarioId, usuarioId));
       await db.update(citas).set({ googlePendiente: false }).where(eq(citas.usuarioId, usuarioId));
+      await borrarFestivos(db, usuarioId);
     },
   };
 }
@@ -224,7 +239,8 @@ export function haciaGoogle(cita: typeof citas.$inferSelect): EventoGoogleEntrad
 // --- Sincronización ---
 
 export interface Sincronizador {
-  sincronizar(usuarioId: string): Promise<void>;
+  /** Con `festivos`, vuelve a traer también los festivos aunque se trajeran hace poco. */
+  sincronizar(usuarioId: string, opciones?: { festivos?: boolean }): Promise<void>;
   /** Sincroniza en unos segundos (agrupa varios cambios seguidos). */
   programar(usuarioId: string): void;
   iniciar(intervaloMs?: number): void;
@@ -243,6 +259,8 @@ export function crearSincronizador({
   log?: FastifyBaseLogger;
 }): Sincronizador {
   const enCurso = new Map<string, Promise<void>>();
+  /** Último intento de traer los festivos de cada usuario (para no insistir si Google falla). */
+  const intentosFestivos = new Map<string, number>();
   const programados = new Map<string, NodeJS.Timeout>();
   let periodico: NodeJS.Timeout | null = null;
 
@@ -394,7 +412,62 @@ export function crearSincronizador({
       .where(eq(cuentasGoogle.usuarioId, usuarioId));
   }
 
-  async function ejecutar(usuarioId: string) {
+  /**
+   * Trae los festivos de los calendarios de festivos del usuario (p. ej. «Festivos en España»).
+   * Si falla, no estropea la sincronización de los eventos: se anota y se reintenta más tarde.
+   */
+  async function traerFestivos(usuarioId: string, token: string, forzar: boolean) {
+    const [cuenta] = await db
+      .select({ alcances: cuentasGoogle.alcances, actualizados: cuentasGoogle.festivosActualizadosEn })
+      .from(cuentasGoogle)
+      .where(eq(cuentasGoogle.usuarioId, usuarioId));
+    if (!cuenta?.alcances.split(' ').includes(ALCANCE_LISTA_CALENDARIOS)) return;
+    const ahora = Date.now();
+    if (!forzar) {
+      if (cuenta.actualizados && ahora - cuenta.actualizados.getTime() < CADA_FESTIVOS_MS) return;
+      const intento = intentosFestivos.get(usuarioId);
+      if (intento && ahora - intento < REINTENTO_FESTIVOS_MS) return;
+    }
+    intentosFestivos.set(usuarioId, ahora);
+
+    const hoy = fechaLocal();
+    const timeMin = instanteLocal(sumarDias(hoy, -DIAS_ATRAS), '00:00').toISOString();
+    const timeMax = instanteLocal(sumarDias(hoy, DIAS_ADELANTE), '00:00').toISOString();
+    try {
+      const calendarios = (await proveedor.listarCalendarios(token))
+        .filter((calendario) => !calendario.deleted && ID_CALENDARIO_FESTIVOS.test(calendario.id))
+        .slice(0, MAX_CALENDARIOS_FESTIVOS);
+      const filas = [];
+      for (const calendario of calendarios) {
+        const nombre = (calendario.summaryOverride ?? calendario.summary ?? '').trim() || 'Festivos';
+        for (const evento of await proveedor.listarFestivos(token, calendario.id, { timeMin, timeMax })) {
+          const festivo = festivoDesdeGoogle(evento, calendario.id, nombre);
+          if (festivo) filas.push(festivo);
+          if (filas.length >= MAX_FESTIVOS) break;
+        }
+      }
+      await reemplazarFestivos(db, usuarioId, filas);
+      await db.update(cuentasGoogle).set({ festivosActualizadosEn: new Date() }).where(eq(cuentasGoogle.usuarioId, usuarioId));
+      intentosFestivos.delete(usuarioId);
+    } catch (error) {
+      const motivo = error instanceof ErrorGoogle ? (error.motivo ?? null) : null;
+      log?.warn({ usuarioId, estado: error instanceof ErrorGoogle ? error.estado : null, motivo }, 'Fallo al traer los festivos de Google');
+      if (MOTIVOS_SIN_PERMISO.has(motivo ?? '')) {
+        // Google dice que no hay permiso para ver la lista de calendarios: se pedirá volver a conectar.
+        await db
+          .update(cuentasGoogle)
+          .set({
+            alcances: cuenta.alcances
+              .split(' ')
+              .filter((alcance) => alcance !== ALCANCE_LISTA_CALENDARIOS)
+              .join(' '),
+          })
+          .where(eq(cuentasGoogle.usuarioId, usuarioId));
+      }
+    }
+  }
+
+  async function ejecutar(usuarioId: string, opciones: { festivos?: boolean } = {}) {
     if (!(await calendarioConectado(db, usuarioId))) return;
     try {
       const token = await almacen.tokenDeAcceso(usuarioId);
@@ -405,6 +478,7 @@ export function crearSincronizador({
         .update(cuentasGoogle)
         .set({ ultimaSincronizacion: ahora, ultimoIntento: ahora, ultimoError: null, ultimoErrorMotivo: null })
         .where(eq(cuentasGoogle.usuarioId, usuarioId));
+      await traerFestivos(usuarioId, token, opciones.festivos ?? false);
     } catch (error) {
       if (error instanceof SinConexionGoogle) return;
       const mensaje = mensajeDeErrorGoogle(error, proveedor.proyecto);
@@ -427,11 +501,11 @@ export function crearSincronizador({
   }
 
   const sincronizador: Sincronizador = {
-    sincronizar(usuarioId) {
+    sincronizar(usuarioId, opciones) {
       // Una sola sincronización a la vez por usuario.
       const actual = enCurso.get(usuarioId);
       if (actual) return actual;
-      const promesa = ejecutar(usuarioId).finally(() => enCurso.delete(usuarioId));
+      const promesa = ejecutar(usuarioId, opciones).finally(() => enCurso.delete(usuarioId));
       enCurso.set(usuarioId, promesa);
       return promesa;
     },
