@@ -68,6 +68,23 @@ describe('interpretarCaptura', () => {
     expect(interpretar('Clase de inglés a las 5')).toMatchObject({ tipo: 'cita', hora: '17:00', fecha: '2026-11-26' });
   });
 
+  it('pone a cada evento su categoría', () => {
+    const casos: [string, string][] = [
+      ['Pádel con Juan el jueves a las 19:00', 'deporte'],
+      ['Clase de yoga el lunes a las 8', 'deporte'],
+      ['Examen de inglés el 3 de diciembre a las 10', 'estudios'],
+      ['Vuelo a Lisboa el viernes a las 7', 'viajes'],
+      ['Concierto el sábado a las 21:00', 'ocio'],
+      ['Tutoría con la profe de Lucas el martes a las 17', 'familia'],
+      ['Viene el fontanero el miércoles a las 9', 'hogar'],
+      ['Cita en el banco el lunes a las 12', 'finanzas'],
+      ['Peluquería el viernes a las 18', 'personal'],
+    ];
+    for (const [texto, categoria] of casos) {
+      expect(interpretar(texto), texto).toMatchObject({ tipo: 'cita', categoria });
+    }
+  });
+
   it('crea un evento de todo el día con fecha y mes', () => {
     expect(interpretar('Cumpleaños de mamá el 15 de diciembre')).toMatchObject({
       tipo: 'cita',

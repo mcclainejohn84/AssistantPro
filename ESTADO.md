@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión actual: 0.3.8 (29 de noviembre de 2026)
+Versión actual: 0.3.9 (30 de noviembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, un feed de noticias con foto en tus idiomas, notas y un sistema de puntos y niveles.
 
@@ -49,13 +49,17 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 
 - **Inicio:** saludo, progreso del día, agenda de hoy con la hora actual, tareas y hábitos de hoy para marcar sin salir, noticias para ti, nivel, racha y gráfico de actividad.
 - **Tareas:** vistas Hoy, Próximas, Todas y Completadas; listas (Trabajo, Casa, Finanzas…); prioridad y fecha; atrasadas en rojo; panel de detalle para editar.
-- **Calendario:** mes completo con colores por categoría, panel del día, crear y editar eventos (también de día completo). Con **Google Calendar** conectado, los eventos van y vienen en los dos sentidos (cada 5 minutos y al momento tras cada cambio).
-- **Hábitos:** las tareas diarias permanentes ("15 minutos de ejercicio todos los días"), con días de la semana, racha, mejor racha, cumplimiento a 30 días y mapa de las últimas 8 semanas.
+- **Calendario:**
+  - Mes completo, panel del día, crear y editar eventos (también de día completo).
+  - 11 categorías (Personal, Trabajo, Salud, Deporte, Estudios, Familia, Social, Ocio, Viajes, Hogar y Finanzas), cada una con su color e icono.
+  - Cada evento puede llevar su propio color (16) e icono (67).
+  - Con **Google Calendar** conectado, los eventos y su color van y vienen en los dos sentidos (cada 5 minutos y al momento tras cada cambio).
+- **Hábitos:** las tareas diarias permanentes ("15 minutos de ejercicio todos los días"), con 16 colores y 67 iconos, días de la semana, racha, mejor racha, cumplimiento a 30 días y mapa de las últimas 8 semanas.
 - **Noticias:**
   - Un feed con foto de los temas que tú escribes, en tus idiomas (hasta 4 de español, inglés, francés, alemán, italiano y portugués).
   - Los temas se traducen solos.
   - Si una noticia no te interesa, la quitas y entra otra; lo quitado no vuelve a salir.
-  - Filtro por tema.
+  - Filtro por tema, cada uno con el color que elijas.
 - **Notas:** escribir, buscar y etiquetar con `#etiqueta`.
 - **Progreso:** 9 niveles, puntos por cada acción (tarea 5–15, hábito 10, evento 5, nota 2, +25 cada 7 días de racha) y 9 logros.
 - **Captura rápida (⌘K):** escribes "Dentista el martes a las 17:30" y ves si será una tarea, un evento, un hábito o una nota.
@@ -71,7 +75,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 - API para cuentas, invitaciones, Google Calendar, notas, tareas, eventos, hábitos, temas, noticias, progreso, captura y ajustes (ver README).
 - Cada registro tiene dueño, versión y borrado lógico, y cada cambio se anota en el registro de cambios del usuario: la base de la sincronización entre equipos.
 - Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`. Las bases de datos de la 0.1.x y 0.2.x se actualizan solas.
-- 178 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
+- 181 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
 
 ## Limitaciones conocidas
 
@@ -85,6 +89,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
   - Se traen los eventos desde hace 60 días.
   - Los eventos que ya tenías en la app antes de conectar no se suben a Google.
   - Los datos de ejemplo no se suben nunca.
+  - Google solo tiene 11 colores: cada color de la app se ve allí con el más parecido. Los iconos y las categorías solo existen en la app.
 - **Captura rápida con reglas**, no con IA: entiende frases habituales, no cualquier frase. Claude llega en el hito 5.
 - **Noticias:**
   - Necesitan internet; sin conexión se ven titulares de ejemplo, marcados como tales.
@@ -96,11 +101,10 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 
 ## Siguiente paso
 
-1. Probar la 0.3.4:
-   - Habilitar la API de Google Calendar en el proyecto de tu ID de cliente (Ajustes → Tu cuenta tiene un botón que lleva a esa página si falta).
-   - Entrar con Google: la cuenta empieza vacía; añadir tareas y eventos y ver que llegan a Google Calendar.
-   - Entrar en modo local y ver la demo de siempre.
-   - Invitar a alguien.
+1. Probar la 0.3.9:
+   - En Hábitos, crear uno con los colores e iconos nuevos.
+   - En el Calendario, cambiar el color y el icono de un evento y ver el color en Google Calendar (con tu cuenta de Google, no en la demo).
+   - Cambiar el color de un evento en Google y ver que llega a la app.
 2. Hito 4, la nube. Hace falta:
    - [ ] Cuenta en Oracle Cloud (pide tarjeta para verificar; no cobra si nos quedamos en lo gratuito).
    - [ ] Cuenta en Neon.

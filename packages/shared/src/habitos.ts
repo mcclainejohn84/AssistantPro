@@ -1,26 +1,11 @@
 import { z } from 'zod';
 import { FechaSchema, TODOS_LOS_DIAS } from './fechas';
 import type { CamposSincronizados } from './sincronizacion';
+import { COLORES, ICONOS, type Color, type Icono } from './apariencia';
 
-/** Iconos disponibles para un hábito (nombres de iconos de la app). */
-export const ICONOS_HABITO = [
-  'dumbbell',
-  'book',
-  'brain',
-  'droplet',
-  'trending-up',
-  'moon',
-  'apple',
-  'footprints',
-  'pen',
-  'music',
-  'sun',
-  'heart',
-] as const;
-export type IconoHabito = (typeof ICONOS_HABITO)[number];
-
-export const COLORES = ['verde', 'azul', 'violeta', 'ambar', 'rosa', 'turquesa'] as const;
-export type Color = (typeof COLORES)[number];
+/** Un hábito puede llevar cualquiera de los iconos y colores de la app. */
+export const ICONOS_HABITO = ICONOS;
+export type IconoHabito = Icono;
 
 const DiasSchema = z
   .array(z.number().int().min(1).max(7))

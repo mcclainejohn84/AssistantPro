@@ -20,12 +20,23 @@
   --color-acento-2: #ff8a3d;
   --color-peligro: #ff7b6b;
 
-  --color-verde: #7fd6a1;
-  --color-azul: #7fb2ff;
-  --color-violeta: #b9a1ff;
+  /* Paleta para hábitos, eventos y temas (los mismos valores que COLOR en lib/colores.ts) */
+  --color-rojo: #ff8a7a;
+  --color-naranja: #ffa463;
   --color-ambar: #ffc56b;
-  --color-rosa: #ff91b3;
+  --color-amarillo: #f0dc6e;
+  --color-lima: #c2e078;
+  --color-verde: #7fd6a1;
   --color-turquesa: #63d3cf;
+  --color-cielo: #72c7f2;
+  --color-azul: #7fb2ff;
+  --color-indigo: #9aa2ff;
+  --color-violeta: #b9a1ff;
+  --color-purpura: #d59cf0;
+  --color-fucsia: #f58bd6;
+  --color-rosa: #ff91b3;
+  --color-arena: #d9c4a3;
+  --color-gris: #aaa59d;
 
   --animate-aparecer: aparecer 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-subir: subir 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;

@@ -50,6 +50,7 @@ Para cerrar todo, pulsa `Ctrl+C` en la Terminal.
 2. En **Hábitos**, marca "15 minutos de ejercicio": la racha llega a 14 días y ganas el premio de racha.
 3. Completa tareas en **Inicio** hasta subir de nivel.
 4. En **Noticias → Temas e idiomas**, elige tus idiomas y escribe un tema que te interese (se traduce solo). Si una noticia no te interesa, quítala con la ✕.
+5. En **Calendario**, abre un evento y despliega **Color e icono**: hay 16 colores y 67 iconos (los mismos que en los hábitos). Con Google Calendar conectado, el color también se ve en Google.
 
 Atajos: ⌘K captura rápida, ⌘1…⌘8 cambian de sección, Esc cierra ventanas. En Windows, Ctrl en lugar de ⌘.
 

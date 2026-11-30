@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, MapPin, Plus } from 'lucide-react';
-import { CATEGORIAS_CITA, desdeFechaLocal, diaSemanaIso, fechaLocal, sumarDias, type Cita } from '@asistente/shared';
+import { CATEGORIAS, CATEGORIAS_CITA, desdeFechaLocal, diaSemanaIso, fechaLocal, sumarDias, type Cita } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
 import { EstadoGoogle } from '@/componentes/EstadoGoogle';
 import { FormularioEvento } from '@/componentes/FormularioEvento';
+import { ICONO, iconoEvento } from '@/componentes/iconos';
 import { Boton, Pildora, unir, Vacio } from '@/componentes/ui';
-import { CATEGORIA } from '@/lib/colores';
+import { CATEGORIA, colorEvento } from '@/lib/colores';
 import { useCitas } from '@/lib/consultas';
 import { conMayuscula, hora, mesYAnio, plural } from '@/lib/formato';
 
@@ -126,18 +127,20 @@ export function Calendario({ onCapturar }: PropsPagina) {
                     {Number(dia.slice(8))}
                   </span>
                   {eventos.slice(0, 3).map((cita) => {
-                    const color = CATEGORIA[cita.categoria].color;
+                    const color = colorEvento(cita);
+                    const Icono = iconoEvento(cita);
                     return cita.todoElDia ? (
                       <span
                         key={cita.id}
-                        className="truncate rounded-md px-2 py-[3px] text-[11.5px] font-medium"
+                        className="flex items-center gap-1.5 truncate rounded-md px-1.5 py-[3px] text-[11.5px] font-medium"
                         style={{ background: `color-mix(in oklab, ${color} 22%, transparent)`, color }}
                       >
-                        {cita.titulo}
+                        <Icono className="size-3 shrink-0" />
+                        <span className="truncate">{cita.titulo}</span>
                       </span>
                     ) : (
                       <span key={cita.id} className="flex items-center gap-1.5 truncate rounded-md px-1.5 py-[2px] text-[11.5px] text-tinta-2">
-                        <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />
+                        <Icono className="size-3 shrink-0" style={{ color }} />
                         <span className="cifra shrink-0 text-tinta-3">{hora(cita.inicio)}</span>
                         <span className="truncate">{cita.titulo}</span>
                       </span>
@@ -161,14 +164,20 @@ export function Calendario({ onCapturar }: PropsPagina) {
                 <Vacio icono={<CalendarDays className="size-6" />} titulo="Sin eventos" texto="Haz doble clic en un día o usa ⌘K para añadir uno." />
               ) : (
                 delDia.map((cita) => {
-                  const color = CATEGORIA[cita.categoria].color;
+                  const color = colorEvento(cita);
+                  const Icono = iconoEvento(cita);
                   return (
                     <button
                       key={cita.id}
                       onClick={() => setFormulario({ abierto: true, cita })}
                       className="flex gap-3.5 rounded-2xl border border-linea bg-fondo/50 p-4 text-left transition hover:border-borde"
                     >
-                      <span className="w-1 shrink-0 rounded-full" style={{ background: color }} />
+                      <span
+                        className="grid size-10 shrink-0 place-items-center rounded-xl"
+                        style={{ background: `color-mix(in oklab, ${color} 16%, transparent)`, color }}
+                      >
+                        <Icono className="size-[18px]" />
+                      </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-[15px] font-medium">{cita.titulo}</p>
                         <p className="mt-1.5 flex items-center gap-1.5 text-[12.5px] text-tinta-2">
@@ -180,7 +189,7 @@ export function Calendario({ onCapturar }: PropsPagina) {
                             <MapPin className="size-3.5 text-tinta-3" /> {cita.lugar}
                           </p>
                         )}
-                        <Pildora color={color} className="mt-2.5">
+                        <Pildora color={CATEGORIA[cita.categoria].color} className="mt-2.5">
                           {CATEGORIA[cita.categoria].nombre}
                         </Pildora>
                       </div>
@@ -197,15 +206,19 @@ export function Calendario({ onCapturar }: PropsPagina) {
           <section className="tarjeta animate-aparecer p-6" style={{ animationDelay: '120ms' }}>
             <p className="mb-3 text-[12px] font-semibold tracking-[0.14em] text-tinta-3 uppercase">Categorías</p>
             <div className="flex flex-wrap gap-2">
-              {CATEGORIAS_CITA.map((categoria) => (
-                <Pildora key={categoria} color={CATEGORIA[categoria].color}>
-                  <span className="size-1.5 rounded-full" style={{ background: CATEGORIA[categoria].color }} />
-                  {CATEGORIA[categoria].nombre}
-                </Pildora>
-              ))}
+              {CATEGORIAS_CITA.map((categoria) => {
+                const Icono = ICONO[CATEGORIAS[categoria].icono];
+                return (
+                  <Pildora key={categoria} color={CATEGORIA[categoria].color}>
+                    <Icono className="size-3" />
+                    {CATEGORIA[categoria].nombre}
+                  </Pildora>
+                );
+              })}
             </div>
             <p className="mt-4 text-[12.5px] leading-relaxed text-tinta-3">
-              Con Google Calendar conectado, lo que cambies aquí o en Google aparece en los dos sitios en unos minutos.
+              Cada evento puede tener su propio color e icono. Con Google Calendar conectado, lo que cambies aquí o en Google (también el
+              color) aparece en los dos sitios en unos minutos.
             </p>
           </section>
         </aside>

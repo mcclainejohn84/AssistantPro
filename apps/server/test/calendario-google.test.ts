@@ -87,6 +87,50 @@ describe('Google Calendar en los dos sentidos', () => {
     expect(enGoogle?.end?.date).toBe(sumarDias(enGoogle!.start!.date!, 1));
   });
 
+  it('el color del evento va y viene con Google; el icono se queda en la app', async () => {
+    const inicio = new Date(`${manana}T11:00:00`).toISOString();
+    const fin = new Date(`${manana}T12:00:00`).toISOString();
+    const { cita } = (
+      await peticion({ method: 'POST', url: '/citas', payload: { titulo: 'Revisión trimestral', categoria: 'trabajo', inicio, fin } })
+    ).json() as { cita: Cita };
+    expect(cita).toMatchObject({ color: null, icono: null });
+    await sincronizar();
+    // Sin color propio va con el de su categoría: Trabajo es violeta → Uva (3).
+    const enGoogle = () => entorno.google.eventos().find((evento) => evento.summary?.startsWith('Revisión trimestral'))!;
+    expect(enGoogle().colorId).toBe('3');
+
+    // Arena va a Grafito (8) y, al volver, sigue siendo arena (no gris).
+    await peticion({ method: 'PATCH', url: `/citas/${cita.id}`, payload: { color: 'arena', icono: 'coffee' } });
+    await sincronizar();
+    expect(enGoogle().colorId).toBe('8');
+    entorno.google.ponerEvento({ ...enGoogle(), summary: 'Revisión trimestral con Ana' });
+    await sincronizar();
+    const deVuelta = () => citas().then((lista) => lista.find((c) => c.id === cita.id)!);
+    expect(await deVuelta()).toMatchObject({ titulo: 'Revisión trimestral con Ana', color: 'arena', icono: 'coffee' });
+
+    // Cambiar el color en Google (Tomate) lo cambia en la app; el icono no se toca.
+    entorno.google.ponerEvento({ ...enGoogle(), colorId: '11' });
+    await sincronizar();
+    expect(await deVuelta()).toMatchObject({ color: 'rojo', icono: 'coffee' });
+
+    // Quitarle el color en Google lo deja con el de su categoría.
+    const { colorId: _quitado, ...sinColor } = enGoogle();
+    entorno.google.ponerEvento(sinColor);
+    await sincronizar();
+    expect(await deVuelta()).toMatchObject({ color: null, icono: 'coffee', categoria: 'trabajo' });
+
+    // Un evento nuevo de Google con color llega con ese color.
+    entorno.google.ponerEvento({
+      id: 'yoga',
+      summary: 'Yoga',
+      colorId: '10',
+      start: { dateTime: new Date(`${manana}T19:00:00`).toISOString() },
+      end: { dateTime: new Date(`${manana}T20:00:00`).toISOString() },
+    });
+    await sincronizar();
+    expect((await citas()).find((c) => c.googleEventoId === 'yoga')).toMatchObject({ color: 'lima', icono: null, categoria: 'personal' });
+  });
+
   it('lo que cambias o borras en Google llega a la app', async () => {
     entorno.google.ponerEvento({
       id: 'reunion',

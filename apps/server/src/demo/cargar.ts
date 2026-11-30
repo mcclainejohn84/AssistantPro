@@ -8,6 +8,7 @@ import {
   TODOS_LOS_DIAS,
   type CategoriaCita,
   type Color,
+  type Icono,
   type IconoHabito,
   type Prioridad,
   type TablaSincronizada,
@@ -86,7 +87,7 @@ const HABITOS: HabitoDemo[] = [
     nombre: 'Meditar 10 minutos',
     objetivo: '10 min',
     icono: 'brain',
-    color: 'violeta',
+    color: 'purpura',
     dias: [1, 2, 3, 4, 5],
     hecho: (n, toca, azar) => (n === 0 ? false : !toca ? false : n <= 12 ? true : azar() < 0.85),
     horaDelDia: 8,
@@ -95,7 +96,7 @@ const HABITOS: HabitoDemo[] = [
     nombre: 'Beber 2 litros de agua',
     objetivo: '2 litros',
     icono: 'droplet',
-    color: 'turquesa',
+    color: 'cielo',
     dias: TODOS_LOS_DIAS,
     hecho: (n, _toca, azar) => (n === 0 ? false : n <= 2 ? true : n === 3 ? false : azar() < 0.6),
     horaDelDia: 20,
@@ -103,7 +104,7 @@ const HABITOS: HabitoDemo[] = [
   {
     nombre: 'Revisar la cartera',
     objetivo: '10 min',
-    icono: 'trending-up',
+    icono: 'piggy-bank',
     color: 'ambar',
     dias: [1, 4],
     hecho: (_n, toca, azar) => toca && azar() < 0.9,
@@ -150,29 +151,36 @@ const TAREAS_COMPLETADAS: [string, string, Prioridad, number, number][] = [
 ];
 
 /** [título, categoría, días desde hoy, inicio (null = todo el día), duración en minutos, lugar] */
-const CITAS: [string, CategoriaCita, number, string | null, number, string | null][] = [
+/** Color e icono propios de un evento (si no, los de su categoría). */
+type Aspecto = { color?: Color; icono?: Icono };
+
+/** [título, categoría, días desde hoy, inicio (null = todo el día), duración en minutos, lugar, aspecto] */
+const CITAS: [string, CategoriaCita, number, string | null, number, string | null, Aspecto?][] = [
   ['Reunión de equipo', 'trabajo', -9, hora(10), 60, 'Oficina'],
-  ['Cena de empresa', 'social', -8, hora(21), 150, 'Restaurante El Mirador'],
+  ['Cena de empresa', 'social', -8, hora(21), 150, 'Restaurante El Mirador', { icono: 'utensils' }],
   ['Fisioterapeuta', 'salud', -6, hora(18, 30), 45, 'Clínica Movimiento'],
-  ['Llamada con el proveedor', 'trabajo', -2, hora(16), 60, null],
-  ['Daily del equipo', 'trabajo', 0, hora(9, 30), 30, 'Videollamada'],
-  ['Comida con Carlos', 'social', 0, hora(14), 75, 'La Tasquita'],
-  ['Gimnasio', 'salud', 0, hora(18, 30), 60, null],
-  ['Reunión con inversores', 'trabajo', 1, hora(10), 90, 'Oficina, sala grande'],
-  ['Cena con Laura', 'social', 2, hora(21), 120, null],
-  ['Cumpleaños de mamá', 'social', 3, null, 0, null],
-  ['Dentista', 'salud', 5, hora(17, 30), 45, 'Clínica Dental Sonrisa'],
-  ['Revisión de la cartera con el gestor', 'finanzas', 6, hora(12), 60, null],
-  ['Clase de inglés', 'personal', 8, hora(19), 90, null],
-  ['Entrevista para la vacante de diseño', 'trabajo', 9, hora(11), 60, 'Videollamada'],
-  ['Vuelo a Londres', 'personal', 14, hora(8), 150, 'Aeropuerto T4'],
+  ['Viene el técnico de la caldera', 'hogar', -4, hora(9), 60, null, { icono: 'wrench' }],
+  ['Llamada con el proveedor', 'trabajo', -2, hora(16), 60, null, { icono: 'phone' }],
+  ['Daily del equipo', 'trabajo', 0, hora(9, 30), 30, 'Videollamada', { icono: 'laptop' }],
+  ['Comida con Carlos', 'social', 0, hora(14), 75, 'La Tasquita', { icono: 'utensils' }],
+  ['Gimnasio', 'deporte', 0, hora(18, 30), 60, null],
+  ['Reunión con inversores', 'trabajo', 1, hora(10), 90, 'Oficina, sala grande', { color: 'rojo', icono: 'presentation' }],
+  ['Tutoría de Lucas', 'familia', 1, hora(17), 30, 'Colegio', { icono: 'graduation-cap' }],
+  ['Cena con Laura', 'social', 2, hora(21), 120, null, { color: 'rojo', icono: 'heart' }],
+  ['Cumpleaños de mamá', 'familia', 3, null, 0, null, { color: 'rosa', icono: 'cake' }],
+  ['Cine: la de ciencia ficción', 'ocio', 4, hora(20), 130, 'Cines Verdi'],
+  ['Dentista', 'salud', 5, hora(17, 30), 45, 'Clínica Dental Sonrisa', { icono: 'stethoscope' }],
+  ['Revisión de la cartera con el gestor', 'finanzas', 6, hora(12), 60, null, { icono: 'piggy-bank' }],
+  ['Clase de inglés', 'estudios', 8, hora(19), 90, null, { icono: 'languages' }],
+  ['Entrevista para la vacante de diseño', 'trabajo', 9, hora(11), 60, 'Videollamada', { color: 'turquesa', icono: 'handshake' }],
+  ['Vuelo a Londres', 'viajes', 14, hora(8), 150, 'Aeropuerto T4'],
 ];
 
-/** Eventos que se repiten cada semana: [título, categoría, día ISO, inicio, duración, lugar] */
-const CITAS_SEMANALES: [string, CategoriaCita, number, string, number, string | null][] = [
+/** Eventos que se repiten cada semana: [título, categoría, día ISO, inicio, duración, lugar, aspecto] */
+const CITAS_SEMANALES: [string, CategoriaCita, number, string, number, string | null, Aspecto?][] = [
   ['Reunión semanal del equipo', 'trabajo', 1, hora(10), 60, 'Oficina'],
-  ['Pádel con Javi', 'salud', 3, hora(19, 30), 90, 'Club de pádel'],
-  ['Clase de cocina', 'personal', 6, hora(11), 120, null],
+  ['Pádel con Javi', 'deporte', 3, hora(19, 30), 90, 'Club de pádel', { icono: 'trophy' }],
+  ['Clase de cocina', 'ocio', 6, hora(11), 120, null, { color: 'naranja', icono: 'utensils' }],
 ];
 
 const NOTAS: [string, string[], number][] = [
@@ -336,7 +344,7 @@ export async function cargarDemo(db: BaseDeDatos, contexto: Contexto, ahora = ne
     }
 
     // Eventos del calendario
-    for (const [titulo, categoria, dias, horaInicio, duracion, lugar] of CITAS) {
+    for (const [titulo, categoria, dias, horaInicio, duracion, lugar, aspecto] of CITAS) {
       const fecha = sumarDias(hoy, dias);
       const inicio = instanteLocal(fecha, horaInicio ?? '00:00');
       const fin = horaInicio
@@ -346,7 +354,19 @@ export async function cargarDemo(db: BaseDeDatos, contexto: Contexto, ahora = ne
       if (creada > ahora) creada = new Date(ahora.getTime() - 3_600_000);
       const [fila] = await tx
         .insert(citas)
-        .values({ titulo, categoria, inicio, fin, lugar, todoElDia: horaInicio === null, usuarioId, creadoEn: creada, modificadoEn: creada })
+        .values({
+          titulo,
+          categoria,
+          color: aspecto?.color ?? null,
+          icono: aspecto?.icono ?? null,
+          inicio,
+          fin,
+          lugar,
+          todoElDia: horaInicio === null,
+          usuarioId,
+          creadoEn: creada,
+          modificadoEn: creada,
+        })
         .returning({ id: citas.id });
       await anotar(tx, contexto, 'citas', fila!.id);
       await tx.insert(puntos).values({
@@ -362,7 +382,7 @@ export async function cargarDemo(db: BaseDeDatos, contexto: Contexto, ahora = ne
     // Eventos semanales, de hace 4 semanas a dentro de 3
     for (let n = -28; n <= 21; n++) {
       const fecha = sumarDias(hoy, n);
-      for (const [titulo, categoria, dia, horaInicio, duracion, lugar] of CITAS_SEMANALES) {
+      for (const [titulo, categoria, dia, horaInicio, duracion, lugar, aspecto] of CITAS_SEMANALES) {
         if (diaSemanaIso(fecha) !== dia) continue;
         const inicio = instanteLocal(fecha, horaInicio);
         const creada = instanteLocal(sumarDias(hoy, -35), hora(12));
@@ -371,6 +391,8 @@ export async function cargarDemo(db: BaseDeDatos, contexto: Contexto, ahora = ne
           .values({
             titulo,
             categoria,
+            color: aspecto?.color ?? null,
+            icono: aspecto?.icono ?? null,
             inicio,
             fin: new Date(inicio.getTime() + duracion * 60_000),
             lugar,

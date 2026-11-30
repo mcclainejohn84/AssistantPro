@@ -32,9 +32,16 @@ export async function listarIntereses(db: BaseDeDatos, contexto: Contexto, soloA
   return filas.map(aInteres);
 }
 
+/** Orden en que se reparten los colores a los temas nuevos: primero los que más se distinguen entre sí. */
+const PRIMEROS_COLORES: readonly Color[] = ['verde', 'azul', 'violeta', 'ambar', 'rosa', 'turquesa', 'naranja', 'cielo', 'fucsia', 'lima'];
+const ORDEN_COLORES_TEMAS: readonly Color[] = [...PRIMEROS_COLORES, ...COLORES.filter((color) => !PRIMEROS_COLORES.includes(color))];
+
 /** Un color que no tenga ya otro tema (o, si están todos, el siguiente en la rueda). */
 function colorLibre(usados: Color[]): Color {
-  return COLORES.find((color) => !usados.includes(color)) ?? COLORES[usados.length % COLORES.length]!;
+  return (
+    ORDEN_COLORES_TEMAS.find((color) => !usados.includes(color)) ??
+    ORDEN_COLORES_TEMAS[usados.length % ORDEN_COLORES_TEMAS.length]!
+  );
 }
 
 interface DatosTema {

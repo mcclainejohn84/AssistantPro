@@ -38,6 +38,7 @@ export function crearGoogleFalso() {
     summary: entrada.summary,
     description: entrada.description ?? undefined,
     location: entrada.location ?? undefined,
+    colorId: entrada.colorId,
     start: entrada.start,
     end: entrada.end,
   });

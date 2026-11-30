@@ -39,6 +39,27 @@ describe('eventos del calendario', () => {
     expect(semana.map((cita: Cita) => cita.titulo)).toEqual(['Dentista', 'Mañana']);
   });
 
+  it('cada evento puede llevar su color y su icono, o volver a los de su categoría', async () => {
+    const { cita } = (
+      await entorno.peticion({
+        method: 'POST',
+        url: '/citas',
+        payload: { ...evento('Vuelo a Lisboa', sumarDias(hoy, 3), '07:00', '09:00'), categoria: 'viajes', color: 'cielo', icono: 'plane' },
+      })
+    ).json() as { cita: Cita };
+    expect(cita).toMatchObject({ categoria: 'viajes', color: 'cielo', icono: 'plane' });
+
+    const editada = await entorno.peticion({ method: 'PATCH', url: `/citas/${cita.id}`, payload: { color: null, icono: 'luggage' } });
+    expect(editada.statusCode).toBe(400);
+    const sinColor = await entorno.peticion({ method: 'PATCH', url: `/citas/${cita.id}`, payload: { color: null, icono: 'car' } });
+    expect(sinColor.json()).toMatchObject({ color: null, icono: 'car', categoria: 'viajes' });
+
+    for (const malo of [{ color: 'negro' }, { icono: 'calavera' }, { categoria: 'misterio' }]) {
+      const respuesta = await entorno.peticion({ method: 'POST', url: '/citas', payload: { ...evento('Mal', hoy, '10:00', '11:00'), ...malo } });
+      expect(respuesta.statusCode).toBe(400);
+    }
+  });
+
   it('rechaza un fin anterior al inicio', async () => {
     const respuesta = await entorno.peticion({ method: 'POST', url: '/citas', payload: evento('Al revés', hoy, '12:00', '11:00') });
     expect(respuesta.statusCode).toBe(400);

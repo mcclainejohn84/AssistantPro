@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { COLORES, type Color } from './habitos';
+import { COLORES, type Color } from './apariencia';
 import type { CamposSincronizados } from './sincronizacion';
 
 /** Idiomas en los que se pueden leer noticias. Cada usuario elige los suyos ("Tus idiomas"). */

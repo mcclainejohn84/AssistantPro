@@ -82,6 +82,7 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - El enlace para habilitar la API lo construye el servidor con el número de proyecto de tu propio `GOOGLE_CLIENT_ID` (solo cifras), no con nada que venga de Google. La app solo abre enlaces `https` en el navegador del sistema.
 - Solo se envían a Google los eventos que creas o cambias **después** de conectar; los datos de ejemplo nunca se suben.
 - El texto que llega de Google (títulos, descripciones) se recorta y se muestra siempre como texto, nunca como HTML.
+- El color de un evento que llega de Google (`colorId`) solo se usa si es uno de los 11 conocidos; cualquier otro valor se ignora. A Google solo se envía uno de esos 11.
 
 ## Servidor
 

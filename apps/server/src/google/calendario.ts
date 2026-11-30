@@ -5,6 +5,7 @@ import { registrarCambio } from '../cambios/registro';
 import type { Cifrador } from '../cifrado';
 import type { BaseDeDatos, Transaccion } from '../db/conexion';
 import { citas, cuentasGoogle, usuarios } from '../db/schema';
+import { colorDesdeGoogle, colorIdDeCita } from './colores';
 import { tablaSincronizada, type Contexto } from '../sincronizado';
 import {
   ALCANCE_CALENDARIO,
@@ -204,7 +205,12 @@ export function desdeGoogle(evento: EventoGoogle) {
 
 /** Cita de la app → cuerpo del evento de Google. */
 export function haciaGoogle(cita: typeof citas.$inferSelect): EventoGoogleEntrada {
-  const base = { summary: cita.titulo, description: cita.descripcion ?? null, location: cita.lugar ?? null };
+  const base = {
+    summary: cita.titulo,
+    description: cita.descripcion ?? null,
+    location: cita.lugar ?? null,
+    colorId: colorIdDeCita(cita),
+  };
   if (cita.todoElDia) {
     return {
       ...base,
@@ -316,16 +322,20 @@ export function crearSincronizador({
       const limiteAtras = new Date(Date.now() - DIAS_ATRAS * 86_400_000);
       const limiteAdelante = new Date(Date.now() + DIAS_ADELANTE * 86_400_000);
       if (datos.fin < limiteAtras || datos.inicio > limiteAdelante) return;
+      const categoria = 'personal' as const;
+      const color = colorDesdeGoogle(evento.colorId, { color: null, categoria });
       await db.transaction((tx) =>
-        tablaCitas.crear(tx, { ...datos, googleEventoId: evento.id, googleEtag: evento.etag ?? null, categoria: 'personal' }, contexto),
+        tablaCitas.crear(tx, { ...datos, color, googleEventoId: evento.id, googleEtag: evento.etag ?? null, categoria }, contexto),
       );
       return;
     }
     // Si aquí hay un cambio sin enviar o se borró aquí, manda lo de aquí. Si la versión de Google no cambió, nada que hacer.
     if (local.googlePendiente || local.borrado) return;
     if (local.googleEtag && local.googleEtag === evento.etag) return;
+    // El icono y la categoría solo existen en la app: no se tocan. El color, solo si en Google cambió.
+    const color = colorDesdeGoogle(evento.colorId, local);
     await db.transaction((tx) =>
-      tablaCitas.actualizar(tx, local.id, undefined, { ...datos, googleEtag: evento.etag ?? null }, contexto),
+      tablaCitas.actualizar(tx, local.id, undefined, { ...datos, color, googleEtag: evento.etag ?? null }, contexto),
     );
   }
 

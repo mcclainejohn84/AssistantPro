@@ -3,10 +3,10 @@ import { ArrowRight, CalendarDays, Flame, ListChecks, MapPin, Newspaper, Plus, S
 import { fechaLocal, sumarDias, type Cita, type HabitoConEstadisticas, type Noticia, type Tarea } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Anillo, GraficoXp } from '@/componentes/graficos';
-import { ICONO_HABITO, iconoDeLogro } from '@/componentes/iconos';
+import { ICONO_HABITO, iconoDeLogro, iconoEvento } from '@/componentes/iconos';
 import { Barra, Cargando, Casilla, Pildora, Tarjeta, unir, Vacio } from '@/componentes/ui';
 import { abrirEnlace } from '@/lib/api';
-import { ACENTO, CATEGORIA, COLOR, colorDeLista, PRIORIDAD } from '@/lib/colores';
+import { ACENTO, COLOR, colorDeLista, colorEvento, PRIORIDAD } from '@/lib/colores';
 import {
   useAjustes,
   useCitas,
@@ -92,7 +92,7 @@ export function Inicio({ onCapturar }: PropsPagina) {
             </p>
             {siguiente ? (
               <div className="mt-6 flex items-center gap-3 rounded-2xl border border-linea bg-fondo/50 px-4 py-3">
-                <span className="h-9 w-1 rounded-full" style={{ background: CATEGORIA[siguiente.categoria].color }} />
+                <IconoCita cita={siguiente} />
                 <div className="min-w-0 flex-1">
                   <p className="text-[11.5px] font-medium text-tinta-3">
                     {new Date(siguiente.inicio) <= ahora ? 'Ahora mismo' : `Lo próximo · ${tiempoHasta(siguiente.inicio)}`}
@@ -260,14 +260,19 @@ function Agenda({ citas, manana }: { citas: Cita[]; manana: Cita[] }) {
         <Vacio icono={<CalendarDays className="size-6" />} titulo="Día despejado" texto="No tienes eventos hoy." />
       ) : (
         <ol className="flex flex-col">
-          {todoElDia.map((cita) => (
-            <li key={cita.id} className="mb-2 flex items-center gap-3 rounded-xl px-3 py-2" style={{ background: `color-mix(in oklab, ${CATEGORIA[cita.categoria].color} 12%, transparent)` }}>
-              <span className="text-[11.5px] font-medium" style={{ color: CATEGORIA[cita.categoria].color }}>
-                Todo el día
-              </span>
-              <span className="truncate text-[13.5px] font-medium">{cita.titulo}</span>
-            </li>
-          ))}
+          {todoElDia.map((cita) => {
+            const color = colorEvento(cita);
+            const Icono = iconoEvento(cita);
+            return (
+              <li key={cita.id} className="mb-2 flex items-center gap-2.5 rounded-xl px-3 py-2" style={{ background: `color-mix(in oklab, ${color} 12%, transparent)` }}>
+                <Icono className="size-3.5 shrink-0" style={{ color }} />
+                <span className="text-[11.5px] font-medium" style={{ color }}>
+                  Todo el día
+                </span>
+                <span className="truncate text-[13.5px] font-medium">{cita.titulo}</span>
+              </li>
+            );
+          })}
           {conHora.map((cita, i) => {
             const pasada = new Date(cita.fin) < ahora;
             return (
@@ -275,7 +280,7 @@ function Agenda({ citas, manana }: { citas: Cita[]; manana: Cita[] }) {
                 {i === indiceAhora && <MarcaAhora />}
                 <div className={unir('flex gap-4 py-2.5', pasada && 'opacity-45')}>
                   <span className="cifra w-11 shrink-0 pt-0.5 text-[13px] text-tinta-2">{hora(cita.inicio)}</span>
-                  <span className="w-[3px] shrink-0 rounded-full" style={{ background: CATEGORIA[cita.categoria].color }} />
+                  <IconoCita cita={cita} pequeno />
                   <div className="min-w-0 flex-1">
                     <p className={unir('truncate text-[14px] font-medium', pasada && 'line-through decoration-tinta-3')}>{cita.titulo}</p>
                     <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-tinta-3">
@@ -297,16 +302,33 @@ function Agenda({ citas, manana }: { citas: Cita[]; manana: Cita[] }) {
       {manana.length > 0 && (
         <div className="mt-4 border-t border-linea pt-4">
           <p className="mb-2 text-[11.5px] font-semibold tracking-[0.14em] text-tinta-3 uppercase">Mañana</p>
-          {manana.slice(0, 2).map((cita) => (
-            <p key={cita.id} className="flex items-center gap-2.5 py-1 text-[13px] text-tinta-2">
-              <span className="size-1.5 rounded-full" style={{ background: CATEGORIA[cita.categoria].color }} />
-              <span className="cifra text-tinta-3">{cita.todoElDia ? 'Todo el día' : hora(cita.inicio)}</span>
-              <span className="truncate">{cita.titulo}</span>
-            </p>
-          ))}
+          {manana.slice(0, 2).map((cita) => {
+            const Icono = iconoEvento(cita);
+            return (
+              <p key={cita.id} className="flex items-center gap-2.5 py-1 text-[13px] text-tinta-2">
+                <Icono className="size-3.5 shrink-0" style={{ color: colorEvento(cita) }} />
+                <span className="cifra text-tinta-3">{cita.todoElDia ? 'Todo el día' : hora(cita.inicio)}</span>
+                <span className="truncate">{cita.titulo}</span>
+              </p>
+            );
+          })}
         </div>
       )}
     </Tarjeta>
+  );
+}
+
+/** El icono del evento sobre su color. */
+function IconoCita({ cita, pequeno = false }: { cita: Cita; pequeno?: boolean }) {
+  const color = colorEvento(cita);
+  const Icono = iconoEvento(cita);
+  return (
+    <span
+      className={unir('grid shrink-0 place-items-center', pequeno ? 'size-7 rounded-lg' : 'size-9 rounded-xl')}
+      style={{ background: `color-mix(in oklab, ${color} 16%, transparent)`, color }}
+    >
+      <Icono className={pequeno ? 'size-3.5' : 'size-4'} />
+    </span>
   );
 }
 

@@ -1,9 +1,22 @@
 import { useState } from 'react';
-import { Trash2 } from 'lucide-react';
-import { CATEGORIAS_CITA, fechaLocal, instanteLocal, sumarDias, type CategoriaCita, type Cita } from '@asistente/shared';
-import { CATEGORIA } from '@/lib/colores';
+import { ChevronDown, Trash2 } from 'lucide-react';
+import {
+  CATEGORIAS,
+  CATEGORIAS_CITA,
+  fechaLocal,
+  instanteLocal,
+  NOMBRE_COLOR,
+  sumarDias,
+  type CategoriaCita,
+  type Cita,
+  type Color,
+  type Icono,
+} from '@asistente/shared';
+import { CATEGORIA, colorEvento } from '@/lib/colores';
 import { useBorrarCita, useCrearCita, useEditarCita } from '@/lib/consultas';
 import { hora } from '@/lib/formato';
+import { ICONO, iconoEvento } from './iconos';
+import { MuestraAspecto, SelectorColor, SelectorIcono } from './selectores';
 import { Boton, Campo, Modal, unir } from './ui';
 
 /** Crear o editar un evento del calendario. */
@@ -37,6 +50,11 @@ function Contenido({ cita, fechaInicial, onCerrar }: { cita: Cita | null; fechaI
   const [desde, setDesde] = useState(cita && !cita.todoElDia ? hora(cita.inicio) : '10:00');
   const [hasta, setHasta] = useState(cita && !cita.todoElDia ? hora(cita.fin) : '11:00');
   const [categoria, setCategoria] = useState<CategoriaCita>(cita?.categoria ?? 'personal');
+  const [color, setColor] = useState<Color | null>(cita?.color ?? null);
+  const [icono, setIcono] = useState<Icono | null>(cita?.icono ?? null);
+  const [verAspecto, setVerAspecto] = useState(Boolean(cita?.color || cita?.icono));
+  const aspecto = { color, icono, categoria };
+  const colorFinal = colorEvento(aspecto);
   const [lugar, setLugar] = useState(cita?.lugar ?? '');
   const [descripcion, setDescripcion] = useState(cita?.descripcion ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +69,8 @@ function Contenido({ cita, fechaInicial, onCerrar }: { cita: Cita | null; fechaI
     const datos = {
       titulo: titulo.trim(),
       categoria,
+      color,
+      icono,
       todoElDia,
       lugar: lugar.trim() || null,
       descripcion: descripcion.trim() || null,
@@ -70,26 +90,63 @@ function Contenido({ cita, fechaInicial, onCerrar }: { cita: Cita | null; fechaI
         void guardar().catch(() => undefined);
       }}
     >
-      <input
-        autoFocus
-        value={titulo}
-        onChange={(evento) => setTitulo(evento.target.value)}
-        placeholder="Título del evento"
-        className="entrada titulo-display h-14 text-[20px]"
-      />
-      <div className="flex flex-wrap gap-2">
-        {CATEGORIAS_CITA.map((valor) => (
-          <button
-            type="button"
-            key={valor}
-            onClick={() => setCategoria(valor)}
-            className={unir('flex h-8 items-center gap-2 rounded-full border px-3 text-[12.5px] transition', categoria === valor ? 'text-tinta' : 'border-borde text-tinta-3 hover:text-tinta')}
-            style={categoria === valor ? { borderColor: CATEGORIA[valor].color, background: `color-mix(in oklab, ${CATEGORIA[valor].color} 14%, transparent)` } : undefined}
-          >
-            <span className="size-2 rounded-full" style={{ background: CATEGORIA[valor].color }} />
-            {CATEGORIA[valor].nombre}
-          </button>
-        ))}
+      <div className="flex items-center gap-3">
+        <MuestraAspecto icono={iconoEvento(aspecto)} color={colorFinal} />
+        <input
+          autoFocus
+          value={titulo}
+          onChange={(evento) => setTitulo(evento.target.value)}
+          placeholder="Título del evento"
+          className="entrada titulo-display h-14 min-w-0 flex-1 text-[20px]"
+        />
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Categoría">
+        {CATEGORIAS_CITA.map((valor) => {
+          const Dibujo = ICONO[CATEGORIAS[valor].icono];
+          const tono = CATEGORIA[valor].color;
+          const activa = categoria === valor;
+          return (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={activa}
+              key={valor}
+              onClick={() => setCategoria(valor)}
+              className={unir('flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] transition', activa ? 'text-tinta' : 'border-borde text-tinta-3 hover:text-tinta')}
+              style={activa ? { borderColor: tono, background: `color-mix(in oklab, ${tono} 14%, transparent)` } : undefined}
+            >
+              <Dibujo className="size-3.5" style={{ color: tono }} />
+              {CATEGORIA[valor].nombre}
+            </button>
+          );
+        })}
+      </div>
+      <div className="rounded-xl border border-borde">
+        <button
+          type="button"
+          aria-expanded={verAspecto}
+          onClick={() => setVerAspecto(!verAspecto)}
+          className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px] text-tinta-2 transition hover:text-tinta"
+        >
+          <span className="size-3 rounded-full" style={{ background: colorFinal }} />
+          <span className="font-medium">Color e icono</span>
+          <span className="text-tinta-3">
+            · {color || icono ? [color && NOMBRE_COLOR[color], icono && 'icono propio'].filter(Boolean).join(', ') : 'según la categoría'}
+          </span>
+          <ChevronDown className={unir('ml-auto size-4 transition-transform', verAspecto && 'rotate-180')} />
+        </button>
+        {verAspecto && (
+          <div className="flex flex-col gap-4 border-t border-linea px-3.5 pt-3.5 pb-4">
+            <SelectorColor valor={color} onCambiar={setColor} automatico={{ color: CATEGORIAS[categoria].color, nombre: CATEGORIA[categoria].nombre }} />
+            <SelectorIcono
+              valor={icono}
+              onCambiar={setIcono}
+              color={colorFinal}
+              automatico={{ icono: CATEGORIAS[categoria].icono, nombre: CATEGORIA[categoria].nombre }}
+            />
+            <p className="text-xs text-tinta-3">Con Google Calendar conectado, el color también se ve allí (con el más parecido de los 11 de Google). El icono solo se ve en AssistantPro.</p>
+          </div>
+        )}
       </div>
       <div className="grid grid-cols-[1fr_auto] items-end gap-3">
         <Campo etiqueta="Día">

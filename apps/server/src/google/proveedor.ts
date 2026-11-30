@@ -48,6 +48,8 @@ export interface EventoGoogle {
   summary?: string;
   description?: string;
   location?: string;
+  /** Color del evento ("1"–"11"). Sin él, el evento lleva el color del calendario. */
+  colorId?: string;
   start?: FechaGoogle;
   end?: FechaGoogle;
   updated?: string;
@@ -57,6 +59,7 @@ export interface EventoGoogleEntrada {
   summary: string;
   description?: string | null;
   location?: string | null;
+  colorId?: string;
   start: FechaGoogle;
   end: FechaGoogle;
 }

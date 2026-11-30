@@ -17,6 +17,7 @@ import type {
   CategoriaCita,
   Color,
   Consultas,
+  Icono,
   IconoHabito,
   Operacion,
   Prioridad,
@@ -207,6 +208,10 @@ export const citas = pgTable(
     capturaId: uuid('captura_id').references(() => capturas.id),
     descripcion: text('descripcion'),
     categoria: text('categoria').$type<CategoriaCita>().notNull().default('personal'),
+    /** Vacío: el color de la categoría. */
+    color: text('color').$type<Color>(),
+    /** Vacío: el icono de la categoría. Solo existe en la app (Google no tiene iconos). */
+    icono: text('icono').$type<Icono>(),
     todoElDia: boolean('todo_el_dia').notNull().default(false),
   },
   (t) => [

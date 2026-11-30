@@ -48,11 +48,18 @@ const PALABRAS_EVENTO =
 const VERBOS_TAREA =
   /\b(recuerdame|recordar|tengo que|hay que|debo|comprar|llamar|pagar|enviar|mandar|hacer|revisar|pedir|reservar|preparar|terminar|escribir|contestar|responder|renovar|recoger|devolver|limpiar|arreglar|buscar|tarea)\b/;
 
-const CATEGORIAS: [RegExp, CategoriaCita][] = [
-  [/\b(dentista|medico|doctor|fisio|fisioterapeuta|revision|consulta|analisis|gimnasio|gym)\b/, 'salud'],
+/** Palabras que delatan la categoría de un evento. Gana la primera regla que encaje. */
+const REGLAS_CATEGORIA: [RegExp, CategoriaCita][] = [
+  [/\b(dentista|medico|doctor|fisio|fisioterapeuta|revision|consulta|analisis|vacuna|farmacia|psicologo|oculista)\b/, 'salud'],
   [/\b(reunion|cliente|oficina|entrevista|videollamada|llamada con|proyecto|equipo|trabajo)\b/, 'trabajo'],
-  [/\b(cena|comida|almuerzo|desayuno|quedada|quedar|cumpleanos|boda|fiesta|cine|teatro|concierto|partido)\b/, 'social'],
+  [/\b(gimnasio|gym|entreno|entrenamiento|correr|padel|tenis|natacion|piscina|yoga|pilates|maraton|bici)\b/, 'deporte'],
+  [/\b(examen|clase|curso|universidad|facultad|estudiar|matricula|master|oposiciones|academia)\b/, 'estudios'],
+  [/\b(vuelo|aeropuerto|avion|hotel|viaje|vacaciones|maleta|escapada)\b/, 'viajes'],
+  [/\b(cena|comida|almuerzo|desayuno|quedada|quedar|cumpleanos|boda|fiesta)\b/, 'social'],
+  [/\b(cine|teatro|concierto|partido|museo|exposicion|festival)\b/, 'ocio'],
+  [/\b(familia|mama|papa|madre|padre|hijos?|hijas?|abuel[oa]s?|suegr[oa]s?|guarderia|tutoria)\b/, 'familia'],
   [/\b(banco|gestor|hacienda|cartera|bolsa|inversion|seguro|hipoteca)\b/, 'finanzas'],
+  [/\b(fontanero|electricista|caldera|mudanza|limpieza|lavadora|casero|reforma|comunidad de vecinos)\b/, 'hogar'],
 ];
 
 function quitarTildes(texto: string): string {
@@ -255,7 +262,7 @@ export function interpretarCaptura(texto: string, ahora: Date = new Date()): Int
     if (!fecha && hora && hora < `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`) {
       dia = sumarDias(hoy, 1); // "a las 9" cuando ya han pasado las 9 → mañana
     }
-    const categoria = CATEGORIAS.find(([patron]) => patron.test(quitarTildes(texto)))?.[1] ?? 'personal';
+    const categoria = REGLAS_CATEGORIA.find(([patron]) => patron.test(quitarTildes(texto)))?.[1] ?? 'personal';
     const titulo = analisis.titulo() || 'Evento';
     return {
       tipo: 'cita',

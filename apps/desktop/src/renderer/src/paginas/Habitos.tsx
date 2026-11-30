@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import { Archive, Flame, Pencil, Plus, Target, Trash2, Trophy } from 'lucide-react';
 import {
-  COLORES,
   DIAS_SEMANA,
   diaSemanaIso,
   fechaLocal,
-  ICONOS_HABITO,
   PUNTOS,
   sumarDias,
   TODOS_LOS_DIAS,
@@ -17,6 +15,7 @@ import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
 import { Anillo, MapaCalor } from '@/componentes/graficos';
 import { ICONO_HABITO } from '@/componentes/iconos';
+import { MuestraAspecto, SelectorColor, SelectorIcono } from '@/componentes/selectores';
 import { Boton, Campo, Cargando, Casilla, Modal, unir, Vacio } from '@/componentes/ui';
 import { COLOR } from '@/lib/colores';
 import { useBorrarHabito, useCrearHabito, useEditarHabito, useHabitos, useMarcarHabito } from '@/lib/consultas';
@@ -270,13 +269,16 @@ function ContenidoHabito({ habito, onCerrar }: { habito: HabitoConEstadisticas |
         void guardar().catch(() => undefined);
       }}
     >
-      <input
-        autoFocus
-        value={nombre}
-        onChange={(evento) => setNombre(evento.target.value)}
-        placeholder="Por ejemplo: 15 minutos de ejercicio"
-        className="entrada titulo-display h-14 text-[20px]"
-      />
+      <div className="flex items-center gap-3">
+        <MuestraAspecto icono={ICONO_HABITO[icono]} color={COLOR[color]} />
+        <input
+          autoFocus
+          value={nombre}
+          onChange={(evento) => setNombre(evento.target.value)}
+          placeholder="Por ejemplo: 15 minutos de ejercicio"
+          className="entrada titulo-display h-14 min-w-0 flex-1 text-[20px]"
+        />
+      </div>
       <Campo etiqueta="Objetivo (opcional)">
         <input value={objetivo} onChange={(evento) => setObjetivo(evento.target.value)} placeholder="15 min, 20 páginas, 2 litros…" className="entrada w-full" />
       </Campo>
@@ -298,38 +300,8 @@ function ContenidoHabito({ habito, onCerrar }: { habito: HabitoConEstadisticas |
           })}
         </div>
       </Campo>
-      <Campo etiqueta="Icono">
-        <div className="flex flex-wrap gap-2">
-          {ICONOS_HABITO.map((valor) => {
-            const Icono = ICONO_HABITO[valor];
-            return (
-              <button
-                type="button"
-                key={valor}
-                onClick={() => setIcono(valor)}
-                className={unir('grid size-10 place-items-center rounded-xl border transition', icono === valor ? 'text-tinta' : 'border-borde text-tinta-3 hover:text-tinta')}
-                style={icono === valor ? { borderColor: COLOR[color], background: `color-mix(in oklab, ${COLOR[color]} 15%, transparent)`, color: COLOR[color] } : undefined}
-              >
-                <Icono className="size-[18px]" />
-              </button>
-            );
-          })}
-        </div>
-      </Campo>
-      <Campo etiqueta="Color">
-        <div className="flex gap-2.5">
-          {COLORES.map((valor) => (
-            <button
-              type="button"
-              key={valor}
-              onClick={() => setColor(valor)}
-              className="size-8 rounded-full transition"
-              style={{ background: COLOR[valor], boxShadow: color === valor ? `0 0 0 3px #1a1816, 0 0 0 5px ${COLOR[valor]}` : undefined }}
-              aria-label={valor}
-            />
-          ))}
-        </div>
-      </Campo>
+      <SelectorColor valor={color} onCambiar={(nuevo) => nuevo && setColor(nuevo)} />
+      <SelectorIcono valor={icono} onCambiar={(nuevo) => nuevo && setIcono(nuevo)} color={COLOR[color]} />
       <div className="flex items-center gap-2 pt-1">
         {habito && (
           <Boton

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, Languages, Loader2, Newspaper, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, WifiOff, X } from 'lucide-react';
-import { IDIOMAS, MAX_IDIOMAS, NOMBRE_IDIOMA, type Idioma, type Interes, type Noticia } from '@asistente/shared';
+import { COLORES, IDIOMAS, MAX_IDIOMAS, NOMBRE_COLOR, NOMBRE_IDIOMA, type Idioma, type Interes, type Noticia } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
 import { Boton, Cargando, Modal, Pildora, unir, Vacio } from '@/componentes/ui';
@@ -430,6 +430,7 @@ function FilaTema({ tema, idiomas }: { tema: Interes; idiomas: Idioma[] }) {
   const editar = useEditarInteres();
   const borrar = useBorrarInteres();
   const [editando, setEditando] = useState(false);
+  const [eligiendoColor, setEligiendoColor] = useState(false);
   const [borrador, setBorrador] = useState<Partial<Record<Idioma, string>>>({});
 
   const empezar = () => {
@@ -444,7 +445,15 @@ function FilaTema({ tema, idiomas }: { tema: Interes; idiomas: Idioma[] }) {
   return (
     <li className="rounded-2xl border border-linea bg-fondo/50 px-4 py-3">
       <div className="flex items-center gap-3">
-        <span className="size-2.5 shrink-0 rounded-full" style={{ background: COLOR[tema.color] }} />
+        <button
+          onClick={() => setEligiendoColor(!eligiendoColor)}
+          aria-expanded={eligiendoColor}
+          className="grid size-7 shrink-0 place-items-center rounded-lg transition hover:bg-hover"
+          title="Cambiar el color del tema"
+          aria-label={`Color: ${NOMBRE_COLOR[tema.color]}. Cambiar`}
+        >
+          <span className="size-3 rounded-full" style={{ background: COLOR[tema.color], boxShadow: eligiendoColor ? `0 0 0 2px var(--color-fondo), 0 0 0 3.5px ${COLOR[tema.color]}` : undefined }} />
+        </button>
         <div className="min-w-0 flex-1">
           <p className={unir('text-[14px] font-medium', !tema.activo && 'text-tinta-3 line-through')}>{tema.nombre}</p>
           <p className="truncate text-[12px] text-tinta-3">
@@ -466,6 +475,25 @@ function FilaTema({ tema, idiomas }: { tema: Interes; idiomas: Idioma[] }) {
           <Trash2 className="size-4" />
         </button>
       </div>
+      {eligiendoColor && (
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-linea pt-3" role="radiogroup" aria-label={`Color de ${tema.nombre}`}>
+          {COLORES.map((color) => (
+            <button
+              key={color}
+              role="radio"
+              aria-checked={tema.color === color}
+              aria-label={NOMBRE_COLOR[color]}
+              title={NOMBRE_COLOR[color]}
+              onClick={() => {
+                editar.mutate({ id: tema.id, color });
+                setEligiendoColor(false);
+              }}
+              className="size-6 rounded-full transition hover:scale-110"
+              style={{ background: COLOR[color], boxShadow: tema.color === color ? `0 0 0 2px var(--color-fondo), 0 0 0 3.5px ${COLOR[color]}` : undefined }}
+            />
+          ))}
+        </div>
+      )}
       {editando && (
         <div className="mt-3 border-t border-linea pt-3">
           <p className="mb-2 text-[12px] text-tinta-3">Qué se busca en cada idioma (por si la traducción automática no acierta):</p>

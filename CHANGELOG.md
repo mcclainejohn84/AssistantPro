@@ -2,6 +2,28 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.9] - 2026-11-30
+
+Más colores y más iconos.
+
+### Añadido
+- **16 colores** en lugar de 6, ordenados como un círculo cromático: rojo, naranja, ámbar, amarillo, lima, verde, turquesa, cielo, azul, índigo, violeta, púrpura, fucsia, rosa, arena y gris.
+- **67 iconos** en lugar de 12, por grupos (salud y deporte, mente y estudio, trabajo y dinero, casa y familia, ocio y viajes, otros). Al pasar el ratón se ve su nombre.
+- **Eventos con color e icono propios.** En el formulario del evento, «Color e icono»:
+  - por defecto, los de su categoría;
+  - el icono se ve en el mes, en el panel del día y en la agenda de Inicio.
+- **El color del evento va también a Google Calendar.** Google solo tiene 11 colores, así que se usa el más parecido. Si cambias el color en Google, cambia en la app. El icono solo existe en la app.
+- **6 categorías nuevas** de evento, cada una con su color e icono: Deporte, Estudios, Familia, Ocio, Viajes y Hogar. La captura rápida las reconoce («Pádel el jueves a las 19», «Vuelo a Lisboa el viernes»…).
+- **Color de cada tema de noticias:** se cambia pulsando el punto de color en Temas e idiomas.
+- Vista previa en los formularios de hábito y de evento: el icono elegido sobre su color, junto al título.
+- Migración `0008`: color e icono de cada evento.
+- La demo usa las categorías, colores e iconos nuevos.
+- 3 pruebas nuevas (181 en total): color e icono de un evento, el color con Google en los dos sentidos y las categorías de la captura rápida.
+
+### Cambiado
+- El gimnasio, el cine, el teatro, los conciertos y los partidos pasan de Salud y Social a Deporte y Ocio en la captura rápida.
+- Al enviar un evento a Google, va siempre con su color (el suyo o el de su categoría). Un evento que vino de Google sin color toma allí el de su categoría la próxima vez que lo cambies en la app.
+
 ## [0.3.8] - 2026-11-29
 
 ### Añadido
