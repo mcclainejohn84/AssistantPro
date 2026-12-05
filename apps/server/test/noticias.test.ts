@@ -6,23 +6,48 @@ import { crearEntorno, type Entorno } from './entorno';
 
 const hace = (horas: number) => new Date(Date.now() - horas * 3_600_000).toUTCString();
 
+/** Textos de ejemplo en cada idioma, para que el detector de idioma los reconozca. */
+const TEXTOS: Record<string, { titulo: string; resumen: string; segunda: string; resumen2: string }> = {
+  es: {
+    titulo: 'una noticia con foto & resumen',
+    resumen: 'Las primeras líneas de la noticia sobre {c}, con bastante texto para ser un resumen.',
+    segunda: 'segunda noticia, sin foto',
+    resumen2: 'Otra noticia sobre {c} con su resumen y algo más de texto.',
+  },
+  en: {
+    titulo: 'the latest story with a photo & summary',
+    resumen: 'The first lines of the story about {c}, with enough text to be a summary of the news.',
+    segunda: 'a second story, without a photo',
+    resumen2: 'Another story about {c} that has its own summary and some more text.',
+  },
+  fr: {
+    titulo: 'une actualité avec photo et résumé',
+    resumen: "Les premières lignes de l'article sur {c}, avec assez de texte pour être un résumé.",
+    segunda: 'une deuxième actualité, sans photo',
+    resumen2: 'Un autre article sur {c} avec son résumé et un peu plus de texte.',
+  },
+};
+
 /** RSS con el formato de Bing Noticias: foto en News:Image, fuente en News:Source y enlace envuelto. */
-const rssBing = (idioma: string, consulta: string) => `<?xml version="1.0" encoding="utf-8"?>
+const rssBing = (idioma: string, consulta: string) => {
+  const texto = TEXTOS[idioma] ?? TEXTOS.es!;
+  const con = (plantilla: string) => plantilla.replace('{c}', consulta);
+  return `<?xml version="1.0" encoding="utf-8"?>
 <rss xmlns:News="https://www.bing.com/news/search?q=${consulta}&amp;format=rss" version="2.0"><channel>
 <title>${consulta} - BingNews</title>
 <item>
-  <title>${consulta} (${idioma}): una noticia con foto &amp; resumen</title>
+  <title>${consulta} (${idioma}): ${texto.titulo.replace('&', '&amp;')}</title>
   <link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;aid=&amp;tid=1&amp;url=https%3a%2f%2fwww.diario-${idioma}.com%2f${encodeURIComponent(consulta)}%2f1&amp;c=1&amp;mkt=es-es</link>
-  <description>Las primeras líneas de la noticia sobre ${consulta}, con bastante texto para ser un resumen.</description>
+  <description>${con(texto.resumen)}</description>
   <pubDate>${hace(2)}</pubDate>
   <News:Source>Diario ${idioma.toUpperCase()}</News:Source>
   <News:Image>http://www.bing.com/th?id=ONUT.${idioma}1&amp;pid=News</News:Image>
   <News:ImageSize>w={0}&amp;h={1}&amp;c=14</News:ImageSize>
 </item>
 <item>
-  <title>${consulta} (${idioma}): segunda noticia, sin foto</title>
+  <title>${consulta} (${idioma}): ${texto.segunda}</title>
   <link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;url=https%3a%2f%2fotro-${idioma}.org%2f${encodeURIComponent(consulta)}%2f2</link>
-  <description>Otra noticia sobre ${consulta} con su resumen correspondiente.</description>
+  <description>${con(texto.resumen2)}</description>
   <pubDate>${hace(5)}</pubDate>
   <News:Source>Otro Medio</News:Source>
 </item>
@@ -33,6 +58,9 @@ const rssBing = (idioma: string, consulta: string) => `<?xml version="1.0" encod
   <News:Source>Hemeroteca</News:Source>
 </item>
 </channel></rss>`;
+};
+
+const rssVacio = '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Nada</title></channel></rss>';
 
 /** RSS con el formato de Google Noticias (sin foto). */
 const rssGoogle = `<?xml version="1.0" encoding="UTF-8"?>
@@ -131,6 +159,7 @@ describe('API de noticias', () => {
     conBing = await crearEntorno({
       descargar: async (url) => {
         urls.push(url);
+        if (url.includes('news.google.com')) return rssVacio;
         const consulta = decodeURIComponent(/[?&]q=([^&]*)/.exec(url)![1]!);
         const idioma = /setlang=(\w+)/.exec(url)?.[1] ?? 'es';
         return rssBing(idioma, consulta);

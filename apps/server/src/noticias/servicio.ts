@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { FeedNoticias, Idioma, Interes, Noticia, NoticiasConsulta } from '@asistente/shared';
+import { detectarIdioma, normalizar } from './idioma';
 import { leerRss, urlBingNoticias, urlGoogleNoticias, type Titular } from './rss';
+import { busquedasDe, filtroDeTema, hablaDelTema } from './tema';
 
 /** Descarga el texto de una URL. Se puede sustituir en las pruebas. */
 export type Descargar = (url: string) => Promise<string>;
@@ -21,7 +23,9 @@ export const descargarConFetch: Descargar = async (url) => {
 };
 
 const MINUTOS_CACHE = 15;
-const POR_BUSQUEDA = 15;
+const POR_BUSQUEDA = 30;
+/** Con tantas noticias buenas de una búsqueda ya no se prueba en otro sitio. */
+const SUFICIENTES = 6;
 /** Búsquedas a la vez, para no saturar a nadie. */
 const EN_PARALELO = 4;
 /** Lo más antiguo que sale en el feed. */
@@ -36,8 +40,11 @@ interface Opciones {
 
 /**
  * Noticias de los temas del usuario en sus idiomas, con foto.
- * - Busca cada tema en cada idioma en Bing Noticias (trae foto y resumen). Si Bing falla o no
- *   encuentra nada, en Google Noticias (sin foto).
+ * - Cada tema se busca en cada idioma (una búsqueda por alternativa, si el tema tiene comas):
+ *   primero en Bing por relevancia; si salen pocas buenas, en Bing por fecha y, después, en
+ *   Google Noticias (sin foto).
+ * - Solo se quedan las noticias que hablan del tema (ver tema.ts), en uno de los idiomas del
+ *   usuario (ver idioma.ts) y que no son de una fuente que haya ocultado.
  * - Guarda cada búsqueda 15 minutos. Sin conexión, devuelve la última copia y, si no hay ninguna,
  *   titulares de ejemplo marcados como tales.
  * - Quita las noticias que el usuario ha descartado y mezcla los temas, como un feed.
@@ -62,14 +69,34 @@ export function crearServicioNoticias({
     }
   }
 
-  async function buscar(consulta: string, idioma: Idioma): Promise<Titular[]> {
-    try {
-      const deBing = await descargarYLeer(urlBingNoticias(bing, consulta, idioma), idioma);
-      if (deBing.length > 0) return deBing;
-    } catch {
-      // Se prueba con Google Noticias.
+  /**
+   * Busca hasta tener suficientes noticias que pasen `vale`. Falla solo si no ha podido
+   * preguntar a nadie (para saber cuándo enseñar los titulares de ejemplo).
+   */
+  async function buscar(consulta: string, idioma: Idioma, vale: (titular: Titular) => Titular | null): Promise<Titular[]> {
+    const fuentes = [
+      urlBingNoticias(bing, consulta, idioma),
+      urlBingNoticias(bing, consulta, idioma, true),
+      urlGoogleNoticias(google, consulta, idioma),
+    ];
+    const elegidas: Titular[] = [];
+    let respondio = false;
+    let ultimoError: unknown;
+    for (const url of fuentes) {
+      try {
+        const titulares = await descargarYLeer(url, idioma);
+        respondio = true;
+        for (const titular of titulares) {
+          const valido = vale(titular);
+          if (valido && !elegidas.some((elegida) => elegida.id === valido.id)) elegidas.push(valido);
+        }
+      } catch (error) {
+        ultimoError = error;
+      }
+      if (elegidas.length >= SUFICIENTES) break;
     }
-    return descargarYLeer(urlGoogleNoticias(google, consulta, idioma), idioma);
+    if (!respondio) throw ultimoError;
+    return elegidas;
   }
 
   return {
@@ -78,14 +105,29 @@ export function crearServicioNoticias({
       idiomas: Idioma[],
       descartadas: ReadonlySet<string>,
       consulta: NoticiasConsulta,
+      fuentesOcultas: readonly string[] = [],
     ): Promise<FeedNoticias> {
       const temas = intereses.filter((interes) => interes.activo && (!consulta.interes || interes.id === consulta.interes));
       const busquedas = temas.flatMap((interes) =>
-        idiomas.map((idioma) => ({ interes, idioma, texto: interes.consultas[idioma] ?? interes.nombre })),
+        idiomas.flatMap((idioma) =>
+          busquedasDe(interes.consultas[idioma] ?? interes.nombre).map((texto) => ({ interes, idioma, texto })),
+        ),
       );
+      const filtros = new Map(temas.map((interes) => [interes.id, filtroDeTema(interes)]));
+      const ocultas = new Set(fuentesOcultas.map(normalizar));
+
+      /** La noticia, con su idioma de verdad, si es del tema, en un idioma del usuario y de una fuente no oculta. */
+      const valeParaTema = (interes: Interes) => (titular: Titular): Titular | null => {
+        if (ocultas.has(normalizar(titular.fuente))) return null;
+        const texto = `${titular.titulo} ${titular.resumen ?? ''}`;
+        const idioma = detectarIdioma(texto);
+        if (idioma === 'otro' || (idioma && !idiomas.includes(idioma))) return null;
+        if (!hablaDelTema(texto, filtros.get(interes.id)!)) return null;
+        return idioma ? { ...titular, idioma } : titular;
+      };
 
       const resultados = await enParalelo(busquedas, EN_PARALELO, async ({ interes, idioma, texto }) =>
-        (await buscar(texto, idioma)).map(
+        (await buscar(texto, idioma, valeParaTema(interes))).map(
           (titular): Noticia => ({ ...titular, interesId: interes.id, interes: interes.nombre, color: interes.color }),
         ),
       );

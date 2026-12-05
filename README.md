@@ -49,7 +49,7 @@ Para cerrar todo, pulsa `Ctrl+C` en la Terminal.
 1. **⌘K** y escribe "Dentista el martes a las 17:30": verás que lo entiende como un evento antes de pulsar Intro. Prueba también "Llamar al gestor el viernes, urgente" o "Meditar 10 minutos de lunes a viernes".
 2. En **Hábitos**, marca "15 minutos de ejercicio": la racha llega a 14 días y ganas el premio de racha.
 3. Completa tareas en **Inicio** hasta subir de nivel.
-4. En **Noticias → Temas e idiomas**, elige tus idiomas y escribe un tema que te interese (se traduce solo). Si una noticia no te interesa, quítala con la ✕.
+4. En **Noticias → Temas e idiomas**, elige tus idiomas y escribe un tema que te interese (se traduce solo). Si una noticia no te interesa, quítala con la ✕; si no te interesa nada de ese medio, ocúltalo con el ojo tachado.
 5. En **Calendario**, abre un evento y despliega **Color e icono**: hay 16 colores y 67 iconos (los mismos que en los hábitos). Con Google Calendar conectado, el color también se ve en Google.
 
 Atajos: ⌘K captura rápida, ⌘1…⌘8 cambian de sección, Esc cierra ventanas. En Windows, Ctrl en lugar de ⌘.
@@ -206,6 +206,8 @@ pnpm version:nueva 0.3.0   # cambia la versión de todos los paquetes
 | Las noticias dicen "titulares de ejemplo" | No hay conexión con Bing ni con Google Noticias. Comprueba internet y pulsa el botón de recargar |
 | Las noticias salen sin foto | Bing no ha respondido y han salido de Google Noticias, que no trae foto. Vuelve a cargar en un rato |
 | Un tema busca algo raro en otro idioma | La traducción automática no ha acertado. En **Temas e idiomas**, pulsa el lápiz del tema y escribe qué buscar en cada idioma |
+| Un tema no trae noticias, o trae pocas | Solo salen las noticias que mencionan lo que escribiste. Pulsa el lápiz y sepáralo en alternativas con comas: «ciberseguridad, infostealer, ransomware» en vez de «Seguridad & Hacking». Revisa también las erratas |
+| Salen noticias de un tema que no quieres | Pon un guion delante de lo que sobra: «Fórmula 1 -videojuego». Si es siempre del mismo medio, ocúltalo con el ojo tachado de la noticia |
 | `ruta_no_encontrada` | Esa dirección no existe. Abre `/` para ver las rutas disponibles |
 | `no_autorizado` | Falta la sesión o ha caducado. En la app, vuelve a entrar; en la Terminal, pide un token (ver "La API") |
 | "Esta cuenta de Google no tiene invitación" | Entra con el correo de `ADMIN_EMAIL` o pide una invitación para ese correo exacto |

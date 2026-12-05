@@ -292,6 +292,36 @@ export function useDescartarNoticia() {
   });
 }
 
+const claveFuente = (fuente: string) => fuente.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/**
+ * Ocultar (o volver a mostrar) todas las noticias de un medio. Al ocultarlo, sus noticias
+ * desaparecen del feed al momento y entran otras.
+ */
+export function useFuentesOcultas() {
+  const cliente = useQueryClient();
+  const alFallar = useAlFallar('ajustes');
+  const guardar = useMutation({
+    mutationFn: (fuentesOcultas: string[]) => llamar<Ajustes>('PATCH', '/ajustes', { fuentesOcultas }),
+    onSuccess: (ajustes) => {
+      cliente.setQueryData(['ajustes'], ajustes);
+      void invalidar(cliente, 'noticias');
+    },
+    onError: alFallar,
+  });
+  const actuales = () => cliente.getQueryData<Ajustes>(['ajustes'])?.fuentesOcultas ?? [];
+  return {
+    ocultar: (fuente: string) => {
+      cliente.setQueriesData<FeedNoticias>({ queryKey: ['noticias'] }, (feed) =>
+        feed ? { ...feed, noticias: feed.noticias.filter((noticia) => claveFuente(noticia.fuente) !== claveFuente(fuente)) } : feed,
+      );
+      guardar.mutate([...actuales(), fuente]);
+    },
+    mostrar: (fuente: string) => guardar.mutate(actuales().filter((otra) => claveFuente(otra) !== claveFuente(fuente))),
+    pendiente: guardar.isPending,
+  };
+}
+
 /** Tus idiomas de noticias. Los temas se traducen a los nuevos en segundo plano. */
 export function useGuardarIdiomas() {
   const cliente = useQueryClient();

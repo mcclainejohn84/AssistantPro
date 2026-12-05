@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Check, Languages, Loader2, Newspaper, Pencil, Plus, RefreshCw, SlidersHorizontal, Trash2, WifiOff, X } from 'lucide-react';
+import { ArrowUpRight, Check, EyeOff, Languages, Loader2, Newspaper, Pencil, Plus, RefreshCw, SearchX, SlidersHorizontal, Trash2, WifiOff, X } from 'lucide-react';
 import { COLORES, IDIOMAS, MAX_IDIOMAS, NOMBRE_COLOR, NOMBRE_IDIOMA, type Idioma, type Interes, type Noticia } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
@@ -12,11 +12,18 @@ import {
   useCrearInteres,
   useDescartarNoticia,
   useEditarInteres,
+  useFuentesOcultas,
   useGuardarIdiomas,
   useIntereses,
   useNoticias,
 } from '@/lib/consultas';
 import { conMayuscula, haceTiempo, hora } from '@/lib/formato';
+
+/** Lo que se puede hacer con una noticia que no interesa. */
+interface Acciones {
+  onQuitar: (noticia: Noticia) => void;
+  onOcultarFuente: (noticia: Noticia) => void;
+}
 
 /** Noticias que se ven al principio y cuántas más con "Ver más". */
 const AL_PRINCIPIO = 15;
@@ -33,13 +40,22 @@ export function Noticias({ onCapturar }: PropsPagina) {
   const idiomas = feed?.idiomas ?? ajustes?.idiomasNoticias ?? [];
 
   const descartar = useDescartarNoticia();
-  const quitar = (noticia: Noticia) => descartar.mutate(noticia.id);
+  const fuentes = useFuentesOcultas();
+  const acciones: Acciones = {
+    onQuitar: (noticia) => descartar.mutate(noticia.id),
+    onOcultarFuente: (noticia) => fuentes.ocultar(noticia.fuente),
+  };
   const visibles = feed?.noticias ?? [];
   const enVista = visibles.slice(0, cuantas);
   const [portada, ...resto] = enVista;
   const laterales = resto.slice(0, 2);
   const rejilla = resto.slice(2);
   const quedanMas = visibles.length > cuantas;
+  // Temas que no han encontrado nada (solo se sabe con el feed de todos los temas, en vivo).
+  const sinNoticias =
+    interes === null && feed?.origen === 'en_vivo'
+      ? new Set(activos.filter((tema) => !visibles.some((noticia) => noticia.interesId === tema.id)).map((tema) => tema.id))
+      : new Set<string>();
 
   return (
     <>
@@ -121,16 +137,16 @@ export function Noticias({ onCapturar }: PropsPagina) {
           <>
             <div className="grid grid-cols-3 gap-5">
               <div key={portada.id} className="col-span-2 row-span-2 min-w-0">
-                <Portada noticia={portada} onQuitar={quitar} />
+                <Portada noticia={portada} acciones={acciones} />
               </div>
               {laterales.map((noticia) => (
                 <div key={noticia.id} className="min-w-0">
-                  <Lateral noticia={noticia} onQuitar={quitar} />
+                  <Lateral noticia={noticia} acciones={acciones} />
                 </div>
               ))}
               {rejilla.map((noticia, i) => (
                 <div key={noticia.id} className="min-w-0">
-                  <Tarjeta noticia={noticia} onQuitar={quitar} retraso={Math.min(i, 9) * 35} />
+                  <Tarjeta noticia={noticia} acciones={acciones} retraso={Math.min(i, 9) * 35} />
                 </div>
               ))}
             </div>
@@ -151,28 +167,37 @@ export function Noticias({ onCapturar }: PropsPagina) {
       </div>
 
       <Modal abierto={panel} onCerrar={() => setPanel(false)} titulo="Temas e idiomas" ancho={720}>
-        <PanelTemas intereses={intereses ?? []} idiomas={ajustes?.idiomasNoticias ?? idiomas} />
+        <PanelTemas
+          intereses={intereses ?? []}
+          idiomas={ajustes?.idiomasNoticias ?? idiomas}
+          sinNoticias={sinNoticias}
+          fuentesOcultas={ajustes?.fuentesOcultas ?? []}
+        />
       </Modal>
     </>
   );
 }
 
-function BotonQuitar({ noticia, onQuitar, claro = false }: { noticia: Noticia; onQuitar: (noticia: Noticia) => void; claro?: boolean }) {
-  return (
+/** Arriba a la derecha, al pasar el ratón: ocultar todo el medio, o solo esta noticia. */
+function BotonesNoInteresa({ noticia, acciones }: { noticia: Noticia; acciones: Acciones }) {
+  const boton = (titulo: string, alPulsar: () => void, icono: React.ReactNode) => (
     <button
       onClick={(evento) => {
         evento.stopPropagation();
-        onQuitar(noticia);
+        alPulsar();
       }}
-      title="No me interesa"
-      aria-label="No me interesa"
-      className={unir(
-        'absolute top-3 right-3 z-10 grid size-8 place-items-center rounded-full opacity-0 backdrop-blur transition group-hover:opacity-100 focus-visible:opacity-100',
-        claro ? 'bg-black/45 text-white hover:bg-black/70' : 'bg-elevado/90 text-tinta-2 hover:text-tinta',
-      )}
+      title={titulo}
+      aria-label={titulo}
+      className="grid size-8 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/70"
     >
-      <X className="size-4" />
+      {icono}
     </button>
+  );
+  return (
+    <div className="absolute top-3 right-3 z-10 flex gap-1.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+      {boton(`Ocultar todo de ${noticia.fuente}`, () => acciones.onOcultarFuente(noticia), <EyeOff className="size-4" />)}
+      {boton('No me interesa', () => acciones.onQuitar(noticia), <X className="size-4" />)}
+    </div>
   );
 }
 
@@ -244,7 +269,7 @@ function Etiquetas({ noticia, claro = false }: { noticia: Noticia; claro?: boole
 }
 
 /** La primera del feed: grande, con la foto de fondo. */
-function Portada({ noticia, onQuitar }: { noticia: Noticia; onQuitar: (noticia: Noticia) => void }) {
+function Portada({ noticia, acciones }: { noticia: Noticia; acciones: Acciones }) {
   return (
     <article className="group relative h-full min-h-[440px] animate-aparecer overflow-hidden rounded-[22px] border border-linea">
       <button onClick={() => abrirEnlace(noticia.enlace)} className="absolute inset-0 text-left" aria-label={noticia.titulo}>
@@ -262,13 +287,13 @@ function Portada({ noticia, onQuitar }: { noticia: Noticia; onQuitar: (noticia: 
           </div>
         </div>
       </button>
-      <BotonQuitar noticia={noticia} onQuitar={onQuitar} claro />
+      <BotonesNoInteresa noticia={noticia} acciones={acciones} />
     </article>
   );
 }
 
 /** Las dos que acompañan a la portada: foto de fondo, más pequeñas. */
-function Lateral({ noticia, onQuitar }: { noticia: Noticia; onQuitar: (noticia: Noticia) => void }) {
+function Lateral({ noticia, acciones }: { noticia: Noticia; acciones: Acciones }) {
   return (
     <article className="group relative h-full min-h-[210px] animate-aparecer overflow-hidden rounded-[22px] border border-linea">
       <button onClick={() => abrirEnlace(noticia.enlace)} className="absolute inset-0 text-left" aria-label={noticia.titulo}>
@@ -282,13 +307,13 @@ function Lateral({ noticia, onQuitar }: { noticia: Noticia; onQuitar: (noticia: 
           </div>
         </div>
       </button>
-      <BotonQuitar noticia={noticia} onQuitar={onQuitar} claro />
+      <BotonesNoInteresa noticia={noticia} acciones={acciones} />
     </article>
   );
 }
 
 /** Las del resto del feed: foto arriba, titular y resumen. */
-function Tarjeta({ noticia, onQuitar, retraso }: { noticia: Noticia; onQuitar: (noticia: Noticia) => void; retraso: number }) {
+function Tarjeta({ noticia, acciones, retraso }: { noticia: Noticia; acciones: Acciones; retraso: number }) {
   return (
     <article
       className="tarjeta group relative flex h-full animate-aparecer flex-col overflow-hidden transition hover:-translate-y-0.5"
@@ -307,7 +332,7 @@ function Tarjeta({ noticia, onQuitar, retraso }: { noticia: Noticia; onQuitar: (
           </div>
         </div>
       </button>
-      <BotonQuitar noticia={noticia} onQuitar={onQuitar} claro />
+      <BotonesNoInteresa noticia={noticia} acciones={acciones} />
     </article>
   );
 }
@@ -325,12 +350,49 @@ function BotonTema({ activo, onClick, color, children }: { activo: boolean; onCl
 }
 
 /** Tus idiomas y tus temas, en un solo sitio. */
-function PanelTemas({ intereses, idiomas }: { intereses: Interes[]; idiomas: Idioma[] }) {
+function PanelTemas({
+  intereses,
+  idiomas,
+  sinNoticias,
+  fuentesOcultas,
+}: {
+  intereses: Interes[];
+  idiomas: Idioma[];
+  sinNoticias: ReadonlySet<string>;
+  fuentesOcultas: string[];
+}) {
   return (
     <div className="flex flex-col gap-7">
       <TusIdiomas idiomas={idiomas} />
-      <TusTemas intereses={intereses} idiomas={idiomas} />
+      <TusTemas intereses={intereses} idiomas={idiomas} sinNoticias={sinNoticias} />
+      <FuentesOcultas fuentes={fuentesOcultas} />
     </div>
+  );
+}
+
+/** Los medios ocultos, para volver a verlos. */
+function FuentesOcultas({ fuentes }: { fuentes: string[] }) {
+  const { mostrar } = useFuentesOcultas();
+  if (fuentes.length === 0) return null;
+  return (
+    <section>
+      <h3 className="text-[14px] font-semibold">Fuentes ocultas</h3>
+      <p className="mt-1 text-[13px] text-tinta-2">No ves noticias de estos medios. Pulsa uno para volver a verlas.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {fuentes.map((fuente) => (
+          <button
+            key={fuente}
+            onClick={() => mostrar(fuente)}
+            title={`Volver a ver las noticias de ${fuente}`}
+            className="flex h-8 items-center gap-1.5 rounded-full border border-borde px-3 text-[12.5px] text-tinta-2 transition hover:border-tinta-3 hover:text-tinta"
+          >
+            <EyeOff className="size-3.5 text-tinta-3" />
+            {fuente}
+            <X className="size-3.5 text-tinta-3" />
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -383,7 +445,7 @@ function TusIdiomas({ idiomas }: { idiomas: Idioma[] }) {
   );
 }
 
-function TusTemas({ intereses, idiomas }: { intereses: Interes[]; idiomas: Idioma[] }) {
+function TusTemas({ intereses, idiomas, sinNoticias }: { intereses: Interes[]; idiomas: Idioma[]; sinNoticias: ReadonlySet<string> }) {
   const crear = useCrearInteres();
   const [nombre, setNombre] = useState('');
 
@@ -396,7 +458,10 @@ function TusTemas({ intereses, idiomas }: { intereses: Interes[]; idiomas: Idiom
   return (
     <section>
       <h3 className="text-[14px] font-semibold">Tus temas</h3>
-      <p className="mt-1 text-[13px] text-tinta-2">Escribe lo que te interesa, como lo dirías tú. Se busca en cada uno de tus idiomas.</p>
+      <p className="mt-1 text-[13px] text-tinta-2">
+        Escribe lo que te interesa, como lo dirías tú. Se busca en cada uno de tus idiomas y solo salen las noticias que de verdad lo
+        mencionan.
+      </p>
       <form
         className="mt-4 flex gap-2"
         onSubmit={(evento) => {
@@ -419,14 +484,14 @@ function TusTemas({ intereses, idiomas }: { intereses: Interes[]; idiomas: Idiom
 
       <ul className="mt-4 flex flex-col gap-2">
         {intereses.map((tema) => (
-          <FilaTema key={tema.id} tema={tema} idiomas={idiomas} />
+          <FilaTema key={tema.id} tema={tema} idiomas={idiomas} sinNoticias={sinNoticias.has(tema.id)} />
         ))}
       </ul>
     </section>
   );
 }
 
-function FilaTema({ tema, idiomas }: { tema: Interes; idiomas: Idioma[] }) {
+function FilaTema({ tema, idiomas, sinNoticias }: { tema: Interes; idiomas: Idioma[]; sinNoticias: boolean }) {
   const editar = useEditarInteres();
   const borrar = useBorrarInteres();
   const [editando, setEditando] = useState(false);
@@ -475,6 +540,15 @@ function FilaTema({ tema, idiomas }: { tema: Interes; idiomas: Idioma[] }) {
           <Trash2 className="size-4" />
         </button>
       </div>
+      {sinNoticias && tema.activo && !editando && (
+        <button
+          onClick={empezar}
+          className="mt-2.5 flex w-full items-center gap-2 rounded-xl bg-acento/8 px-3 py-2 text-left text-[12.5px] text-tinta-2 transition hover:bg-acento/12"
+        >
+          <SearchX className="size-4 shrink-0 text-acento" />
+          No hay noticias recientes que hablen de esto. Pulsa aquí para probar con otras palabras o separar alternativas con comas.
+        </button>
+      )}
       {eligiendoColor && (
         <div className="mt-3 flex flex-wrap gap-1.5 border-t border-linea pt-3" role="radiogroup" aria-label={`Color de ${tema.nombre}`}>
           {COLORES.map((color) => (
@@ -496,7 +570,11 @@ function FilaTema({ tema, idiomas }: { tema: Interes; idiomas: Idioma[] }) {
       )}
       {editando && (
         <div className="mt-3 border-t border-linea pt-3">
-          <p className="mb-2 text-[12px] text-tinta-3">Qué se busca en cada idioma (por si la traducción automática no acierta):</p>
+          <p className="mb-2 text-[12px] leading-relaxed text-tinta-3">
+            Qué se busca en cada idioma. Separa con comas lo que te vale por separado (<span className="text-tinta-2">ciberseguridad, infostealer,
+            ransomware</span>) y pon un guion delante de lo que no quieras (<span className="text-tinta-2">-fútbol</span>). Solo salen las noticias que
+            lo mencionan.
+          </p>
           <div className="grid grid-cols-2 gap-2">
             {idiomas.map((idioma) => (
               <label key={idioma} className="flex items-center gap-2">

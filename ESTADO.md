@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión actual: 0.3.10 (30 de noviembre de 2026)
+Versión actual: 0.3.11 (5 de diciembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, un feed de noticias con foto en tus idiomas, notas y un sistema de puntos y niveles.
 
@@ -59,7 +59,8 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 - **Noticias:**
   - Un feed con foto de los temas que tú escribes, en tus idiomas (hasta 4 de español, inglés, francés, alemán, italiano y portugués).
   - Los temas se traducen solos.
-  - Si una noticia no te interesa, la quitas y entra otra; lo quitado no vuelve a salir.
+  - Solo salen noticias en tus idiomas y que de verdad hablan del tema. En un tema, las comas separan alternativas y un guion excluye una palabra.
+  - Si una noticia no te interesa, la quitas y entra otra; lo quitado no vuelve a salir. También puedes ocultar todo un medio.
   - Filtro por tema, cada uno con el color que elijas.
 - **Notas:** escribir, buscar y etiquetar con `#etiqueta`.
 - **Progreso:** 9 niveles, puntos por cada acción (tarea 5–15, hábito 10, evento 5, nota 2, +25 cada 7 días de racha) y 9 logros.
@@ -76,7 +77,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 - API para cuentas, invitaciones, Google Calendar, notas, tareas, eventos, hábitos, temas, noticias, progreso, captura y ajustes (ver README).
 - Cada registro tiene dueño, versión y borrado lógico, y cada cambio se anota en el registro de cambios del usuario: la base de la sincronización entre equipos.
 - Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`. Las bases de datos de la 0.1.x y 0.2.x se actualizan solas.
-- 188 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
+- 210 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
 
 ## Limitaciones conocidas
 
@@ -98,16 +99,18 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
   - Las fotos vienen de Bing. Si Bing deja de responder, salen de Google Noticias, sin foto.
   - Las condiciones del RSS de Bing solo permiten usarlo en un lector para uso personal y no comercial. Antes de abrir la app a más gente (hito 4) habrá que cambiar a una fuente de noticias con licencia.
   - La traducción automática de los temas (MyMemory) a veces no acierta: se corrige a mano en Temas e idiomas.
+  - El filtro de temas busca las palabras, no entiende el sentido: una noticia que habla del tema con otras palabras no sale. Para eso hará falta Claude (hito 5).
 - **App sin instalador ni firma:** se arranca con `pnpm dev`.
 - Más detalles de seguridad pendientes en [SEGURIDAD.md](SEGURIDAD.md#lo-que-falta-conocido).
 
 ## Siguiente paso
 
-1. Activar los festivos (0.3.10):
+1. Revisar tus temas de noticias (0.3.11): en Temas e idiomas, los que no encuentran nada salen marcados. Escríbelos con alternativas separadas por comas.
+2. Activar los festivos (0.3.10):
    - En Google Cloud, añadir el permiso `calendar.calendarlist.readonly` (Google Auth Platform → Acceso a datos).
    - En la app, Ajustes → Tu cuenta → Festivos → **Dar permiso**.
    - Probar también lo de la 0.3.9: colores e iconos nuevos, y el color de los eventos en Google Calendar.
-2. Hito 4, la nube. Hace falta:
+3. Hito 4, la nube. Hace falta:
    - [ ] Cuenta en Oracle Cloud (pide tarjeta para verificar; no cobra si nos quedamos en lo gratuito).
    - [ ] Cuenta en Neon.
    - [ ] Un dominio (opcional; se puede empezar con uno gratuito).

@@ -2,6 +2,26 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.11] - 2026-12-05
+
+Noticias más cercanas a tus temas, y solo en tus idiomas.
+
+### Corregido
+- **Salían noticias en idiomas que no lees** (chino, japonés, sueco, neerlandés…). La causa: al pedirle a Bing lo más reciente primero, ignora el idioma y el país y mezcla noticias de todo el mundo. Ahora:
+  - Bing busca por relevancia, que sí respeta el idioma.
+  - Cada noticia pasa por un detector de idioma (propio, sin dependencias nuevas): solo quedan las de tus idiomas, y la etiqueta de idioma de la tarjeta es la de verdad.
+- **Salían noticias que no tenían que ver con el tema.** Ahora solo pasan las que de verdad lo mencionan en el titular o la entradilla (sin importar tildes ni mayúsculas, y aceptando plurales y palabras compuestas como «ciberseguridad»).
+
+### Añadido
+- **Alternativas y exclusiones en los temas:** separa con comas lo que te vale por separado («ciberseguridad, infostealer, ransomware») y pon un guion delante de lo que no quieras («-fútbol»).
+- «AI», «IA» y «KI» cuentan como lo mismo.
+- **Ocultar una fuente:** junto a «No me interesa», un botón oculta todas las noticias de ese medio. Se vuelven a ver desde **Temas e idiomas → Fuentes ocultas**.
+- **Temas sin noticias:** en Temas e idiomas, un aviso en los temas que no encuentran nada, para reescribirlos.
+- 22 pruebas nuevas (210 en total): el detector de idioma con titulares en 12 idiomas, el filtro de temas, la búsqueda de respaldo y las fuentes ocultas.
+
+### Cambiado
+- Si una búsqueda encuentra pocas noticias buenas, se prueba también con lo más reciente de Bing y con Google Noticias, y se filtra igual.
+
 ## [0.3.10] - 2026-11-30
 
 Los festivos de Google Calendar, también en la app.

@@ -40,10 +40,15 @@ const EDICION_GOOGLE: Record<Idioma, string> = {
   pt: 'hl=pt-PT&gl=PT&ceid=PT:pt-150',
 };
 
-/** Búsqueda de Bing Noticias en RSS (trae foto), de lo más reciente a lo más antiguo. */
-export function urlBingNoticias(base: string, consulta: string, idioma: Idioma): string {
+/**
+ * Búsqueda de Bing Noticias en RSS (trae foto). Por defecto, por relevancia: así respeta el idioma y
+ * el país. Con `recientes`, de lo más nuevo a lo más antiguo, pero entonces Bing mezcla noticias de
+ * todo el mundo en cualquier idioma (se filtran después).
+ */
+export function urlBingNoticias(base: string, consulta: string, idioma: Idioma, recientes = false): string {
   const mercado = MERCADO_BING[idioma];
-  return `${base}/news/search?q=${encodeURIComponent(consulta)}&format=rss&mkt=${mercado}&setlang=${idioma}&qft=${encodeURIComponent('sortbydate="1"')}`;
+  const orden = recientes ? `&qft=${encodeURIComponent('sortbydate="1"')}` : '';
+  return `${base}/news/search?q=${encodeURIComponent(consulta)}&format=rss&mkt=${mercado}&setlang=${idioma}${orden}`;
 }
 
 /** Búsqueda de Google Noticias en RSS (sin foto), de los últimos 3 días. Es el respaldo. */

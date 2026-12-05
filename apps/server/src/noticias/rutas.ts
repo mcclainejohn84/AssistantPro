@@ -2,7 +2,7 @@ import { and, eq, gt, lt, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { DescartarNoticiaSchema, NoticiaIdSchema, NoticiasConsultaSchema } from '@asistente/shared';
-import { leerIdiomasNoticias } from '../ajustes/servicio';
+import { leerFuentesOcultas, leerIdiomasNoticias } from '../ajustes/servicio';
 import { contextoDe } from '../auth/peticion';
 import type { BaseDeDatos } from '../db/conexion';
 import { noticiasDescartadas } from '../db/schema';
@@ -25,9 +25,10 @@ export const rutasNoticias =
     app.get('/noticias', limite(60), async (peticion) => {
       const consulta = validar(NoticiasConsultaSchema, peticion.query);
       const contexto = contextoDe(peticion);
-      const [temas, idiomas, descartadas] = await Promise.all([
+      const [temas, idiomas, fuentesOcultas, descartadas] = await Promise.all([
         listarIntereses(db, contexto, true),
         leerIdiomasNoticias(db, contexto),
+        leerFuentesOcultas(db, contexto),
         db
           .select({ id: noticiasDescartadas.noticiaId })
           .from(noticiasDescartadas)
@@ -35,7 +36,7 @@ export const rutasNoticias =
       ]);
       // Si a algún tema le falta su búsqueda en uno de tus idiomas, se traduce para la próxima vez.
       if (faltanTraducciones(temas, idiomas)) programarTraducciones(db, contexto, traducir);
-      return servicio.feed(temas, idiomas, new Set(descartadas.map((fila) => fila.id)), consulta);
+      return servicio.feed(temas, idiomas, new Set(descartadas.map((fila) => fila.id)), consulta, fuentesOcultas);
     });
 
     // "No me interesa": la noticia no vuelve a salir.

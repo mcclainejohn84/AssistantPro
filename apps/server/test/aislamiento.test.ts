@@ -116,9 +116,9 @@ describe('aislamiento entre usuarios', () => {
     await ana.peticion({ method: 'DELETE', url: `/noticias/descartadas/${noticia}` });
   });
 
-  it('los idiomas de Beto no cambian los de Ana', async () => {
-    await beto.peticion({ method: 'PATCH', url: '/ajustes', payload: { idiomasNoticias: ['fr'] } });
-    expect((await ana.peticion({ method: 'GET', url: '/ajustes' })).json().idiomasNoticias).toEqual(['es', 'en']);
+  it('los idiomas y las fuentes ocultas de Beto no cambian los de Ana', async () => {
+    await beto.peticion({ method: 'PATCH', url: '/ajustes', payload: { idiomasNoticias: ['fr'], fuentesOcultas: ['Medio de Beto'] } });
+    expect((await ana.peticion({ method: 'GET', url: '/ajustes' })).json()).toMatchObject({ idiomasNoticias: ['es', 'en'], fuentesOcultas: [] });
     expect((await ana.peticion({ method: 'GET', url: '/noticias' })).json().idiomas).toEqual(['es', 'en']);
   });
 

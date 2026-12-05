@@ -28,7 +28,20 @@ export const IdiomasNoticiasSchema = z
 
 const ConsultaSchema = z.string().trim().min(1).max(200);
 
-/** Qué se busca en cada idioma. Al crear un tema se rellena solo, traduciendo su nombre. */
+/** Hasta 100 medios ocultos; sin repetir (da igual mayúsculas o tildes). */
+export const MAX_FUENTES_OCULTAS = 100;
+export const FuentesOcultasSchema = z
+  .array(z.string().trim().min(1).max(80))
+  .max(MAX_FUENTES_OCULTAS, `Como mucho, ${MAX_FUENTES_OCULTAS} fuentes ocultas`)
+  .transform((fuentes) => {
+    const clave = (fuente: string) => fuente.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return [...new Map(fuentes.map((fuente) => [clave(fuente), fuente])).values()];
+  });
+
+/**
+ * Qué se busca en cada idioma. Al crear un tema se rellena solo, traduciendo su nombre.
+ * Las comas separan alternativas («ciberseguridad, ransomware») y un guion excluye («-fútbol»).
+ */
 export const ConsultasSchema = z.partialRecord(z.enum(IDIOMAS), ConsultaSchema);
 export type Consultas = Partial<Record<Idioma, string>>;
 

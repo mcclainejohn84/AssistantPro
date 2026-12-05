@@ -128,6 +128,8 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - La app carga esas fotos directamente de Bing sin enviar la página de origen (`no-referrer`). Bing ve que tu equipo pide la foto, como cuando buscas allí.
 - «No me interesa» guarda solo la huella de la noticia (16 cifras hexadecimales) con tu usuario. Cada uno solo ve y deshace lo suyo, y se borra a los 30 días.
 - Tus idiomas se validan con una lista cerrada (como mucho 4). Los temas tienen un límite de 30, y el feed y crear temas tienen límite de peticiones.
+- Las fuentes ocultas se guardan en tus ajustes: como mucho 100 nombres de 80 caracteres, validados con Zod. Cada uno solo ve y cambia las suyas (prueba de aislamiento).
+- Desde la 0.3.11, cada tema puede lanzar hasta 3 búsquedas por idioma (una por alternativa) y, si encuentran poco, otras 2 de respaldo. Todas van a las mismas direcciones fijas, se guardan 15 minutos y el feed sigue con su límite de peticiones. El detector de idioma y el filtro de temas son código propio, sin dependencias nuevas.
 
 ## Secretos
 
