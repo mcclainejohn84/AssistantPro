@@ -42,6 +42,10 @@ declare global {
       abrirEnlace: (enlace: string) => Promise<void>;
       info: () => Promise<{ servidor: string; version: string; plataforma: string }>;
       plataforma: string;
+      avisos: {
+        mostrar: (aviso: { tareaId: string; titulo: string; cuerpo: string }) => Promise<boolean>;
+        alAbrir: (escuchar: (tareaId: string) => void) => () => void;
+      };
       sesion: {
         estado: () => Promise<EstadoSesionApp>;
         entrar: (forma: FormaDeEntrar, opciones?: OpcionesEntrar) => Promise<ResultadoEntrar>;

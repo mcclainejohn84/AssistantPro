@@ -117,6 +117,8 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - Se niegan todos los permisos del navegador (cámara, micrófono, ubicación, notificaciones…) salvo copiar al portapapeles.
 - La app compilada lleva una política de contenido (CSP) que solo permite su propio código. Las imágenes, además de las suyas, solo pueden venir de las fotos de perfil de Google y de las miniaturas de Bing Noticias.
 - El puente con el servidor valida método y ruta, y no sigue redirecciones.
+- Avisos de los recordatorios (desde la 0.3.12): la interfaz pide al proceso principal un aviso con el id de la tarea (comprobado como UUID), un título y una línea, recortados y siempre como texto. Al pulsarlo, solo se abre esa tarea dentro de la app. En el almacenamiento local del equipo solo se guarda, por id de tarea, cuándo se avisó por última vez.
+- El recordatorio de una tarea se valida con Zod (frecuencia de una lista cerrada, hora HH:MM y día de la semana del 1 al 7).
 
 ## Noticias y servicios de fuera
 

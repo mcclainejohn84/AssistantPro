@@ -11,6 +11,7 @@ import {
   type Icono,
   type IconoHabito,
   type Prioridad,
+  type RecordatorioTarea,
   type TablaSincronizada,
 } from '@asistente/shared';
 import { leerAjuste, guardarAjuste } from '../ajustes/servicio';
@@ -115,7 +116,8 @@ const HABITOS: HabitoDemo[] = [
 ];
 
 /** [título, lista, prioridad, días hasta el límite (null = sin fecha)] */
-const TAREAS_PENDIENTES: [string, string, Prioridad, number | null][] = [
+/** [título, lista, prioridad, días hasta la fecha límite (null = sin fecha), recordatorio de las sin fecha] */
+const TAREAS_PENDIENTES: [string, string, Prioridad, number | null, RecordatorioDemo?][] = [
   ['Preparar la presentación del pitch', 'Trabajo', 'alta', 0],
   ['Llamar al gestor por la declaración', 'Finanzas', 'media', 0],
   ['Renovar el seguro del coche', 'Finanzas', 'alta', -1],
@@ -126,7 +128,12 @@ const TAREAS_PENDIENTES: [string, string, Prioridad, number | null][] = [
   ['Pedir cita para la ITV', 'Casa', 'media', 6],
   ['Arreglar la persiana del salón', 'Casa', 'baja', null],
   ['Leer el informe de tendencias de IA', 'Trabajo', 'baja', null],
+  ['Revisar los gastos de la tarjeta', 'Finanzas', 'media', null, { frecuencia: 'diario', hora: hora(21), dia: null }],
+  ['Llamar a la abuela', 'Personal', 'media', null, { frecuencia: 'semanal', hora: hora(18, 30), dia: 7 }],
+  ['Sacar la basura de reciclaje', 'Casa', 'baja', null, { frecuencia: 'semanal', hora: hora(20), dia: 3 }],
 ];
+
+type RecordatorioDemo = Omit<RecordatorioTarea, 'desde'>;
 
 /** [título, lista, prioridad, hace cuántos días se completó, hora] */
 const TAREAS_COMPLETADAS: [string, string, Prioridad, number, number][] = [
@@ -152,7 +159,6 @@ const TAREAS_COMPLETADAS: [string, string, Prioridad, number, number][] = [
   ['Actualizar el presupuesto mensual', 'Finanzas', 'alta', 24, 9],
 ];
 
-/** [título, categoría, días desde hoy, inicio (null = todo el día), duración en minutos, lugar] */
 /** Color e icono propios de un evento (si no, los de su categoría). */
 type Aspecto = { color?: Color; icono?: Icono };
 
@@ -357,7 +363,7 @@ export async function cargarDemo(db: BaseDeDatos, contexto: Contexto, ahora = ne
     }
 
     // Tareas pendientes
-    for (const [i, [titulo, lista, prioridad, dias]] of TAREAS_PENDIENTES.entries()) {
+    for (const [i, [titulo, lista, prioridad, dias, recordatorio]] of TAREAS_PENDIENTES.entries()) {
       const creada = instanteLocal(sumarDias(hoy, -(i % 5) - 1), hora(9 + i, minutos()));
       const [fila] = await tx
         .insert(tareas)
@@ -366,6 +372,7 @@ export async function cargarDemo(db: BaseDeDatos, contexto: Contexto, ahora = ne
           lista,
           prioridad,
           fechaLimite: dias === null ? null : sumarDias(hoy, dias),
+          recordatorio: recordatorio ? { ...recordatorio, desde: creada.toISOString() } : null,
           usuarioId,
           creadoEn: creada,
           modificadoEn: creada,

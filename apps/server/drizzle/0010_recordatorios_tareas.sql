@@ -1,0 +1,1 @@
+ALTER TABLE "tareas" ADD COLUMN "recordatorio" jsonb;

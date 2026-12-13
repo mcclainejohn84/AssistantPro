@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ArrowRight, CalendarDays, Flame, ListChecks, MapPin, Newspaper, Plus, Sparkles, TrendingUp, Trophy } from 'lucide-react';
-import { fechaLocal, sumarDias, type Cita, type HabitoConEstadisticas, type Noticia, type Tarea } from '@asistente/shared';
+import { ArrowRight, Bell, CalendarDays, Flame, ListChecks, MapPin, Newspaper, Plus, Sparkles, TrendingUp, Trophy } from 'lucide-react';
+import { describirRecordatorio, fechaLocal, sumarDias, type Cita, type HabitoConEstadisticas, type Noticia, type Tarea } from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Anillo, GraficoXp } from '@/componentes/graficos';
 import { festivosPorDia, LineaFestivo } from '@/componentes/festivos';
@@ -403,6 +403,12 @@ function TareasDeHoy({ tareas }: { tareas: Tarea[] | undefined }) {
                       {tarea.lista}
                     </span>
                     {atrasada && <span className="text-[11.5px] font-medium text-peligro">Atrasada</span>}
+                    {!tarea.fechaLimite && tarea.recordatorio && !tarea.completada && (
+                      <span className="flex items-center gap-1 text-[11.5px] text-tinta-3" title={describirRecordatorio(tarea.recordatorio)}>
+                        <Bell className="size-3 text-acento" />
+                        Recordatorio {tarea.recordatorio.hora.replace(/^0(\d)/, '$1')}
+                      </span>
+                    )}
                   </div>
                 </div>
                 {tarea.prioridad === 'alta' && !tarea.completada && (

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Notification, session, shell } from 'electron';
 import { leerConfiguracionServidor } from '../../configuracion';
 import { crearInicioConGoogle, nombreDelEquipo, plataformaActual } from './acceso';
 import { crearAlmacenCuentas, crearAlmacenSesion, type AlmacenCuentas, type AlmacenSesion } from './sesion';
@@ -244,6 +244,34 @@ ipcMain.handle('abrir-enlace', async (_evento, enlace: string) => {
 });
 
 ipcMain.handle('info', () => ({ servidor, version: app.getVersion(), plataforma: process.platform }));
+
+const ID_TAREA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Avisos en pantalla que siguen vivos (si no se guardan, el sistema puede olvidar su clic). */
+const avisosAbiertos = new Set<Notification>();
+
+/**
+ * Aviso del sistema para el recordatorio de una tarea. Al pulsarlo, la app se pone delante y abre
+ * la tarea. Solo texto: título y una línea, recortados.
+ */
+ipcMain.handle('avisos:mostrar', (_evento, aviso: unknown) => {
+  if (!Notification.isSupported() || typeof aviso !== 'object' || aviso === null) return false;
+  const { tareaId, titulo, cuerpo } = aviso as Record<string, unknown>;
+  if (typeof tareaId !== 'string' || !ID_TAREA.test(tareaId) || typeof titulo !== 'string' || typeof cuerpo !== 'string') return false;
+  const notificacion = new Notification({ title: titulo.slice(0, 120), body: cuerpo.slice(0, 200) });
+  avisosAbiertos.add(notificacion);
+  notificacion.on('click', () => {
+    if (ventanaPrincipal) {
+      if (ventanaPrincipal.isMinimized()) ventanaPrincipal.restore();
+      ventanaPrincipal.show();
+      ventanaPrincipal.focus();
+      ventanaPrincipal.webContents.send('avisos:abrir', tareaId);
+    }
+    avisosAbiertos.delete(notificacion);
+  });
+  notificacion.on('close', () => avisosAbiertos.delete(notificacion));
+  notificacion.show();
+  return true;
+});
 
 function crearVentana(): void {
   const esMac = process.platform === 'darwin';

@@ -21,6 +21,7 @@ import type {
   IconoHabito,
   Operacion,
   Prioridad,
+  RecordatorioTarea,
   Rol,
   TablaSincronizada,
   TipoFestivo,
@@ -256,6 +257,8 @@ export const tareas = pgTable(
     prioridad: text('prioridad').$type<Prioridad>().notNull().default('media'),
     /** Día límite (AAAA-MM-DD), sin hora. */
     fechaLimite: date('fecha_limite', { mode: 'string' }),
+    /** Aviso diario o semanal; solo en tareas sin fecha. */
+    recordatorio: jsonb('recordatorio').$type<RecordatorioTarea>(),
     completada: boolean('completada').notNull().default(false),
     completadaEn: marcaDeTiempo('completada_en'),
     capturaId: uuid('captura_id').references(() => capturas.id),

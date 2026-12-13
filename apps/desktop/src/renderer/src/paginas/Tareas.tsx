@@ -1,6 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, CalendarDays, CheckCheck, Flag, Inbox, ListChecks, Plus, Sun, Trash2, X } from 'lucide-react';
-import { fechaLocal, LISTAS_SUGERIDAS, PRIORIDADES, sumarDias, type Prioridad, type Tarea, type VistaTareas } from '@asistente/shared';
+import { Bell, CalendarClock, CalendarDays, CheckCheck, Flag, Inbox, ListChecks, Plus, Sun, Trash2, X } from 'lucide-react';
+import {
+  DIAS_SEMANA,
+  describirRecordatorio,
+  diaSemanaIso,
+  fechaLocal,
+  LISTAS_SUGERIDAS,
+  PRIORIDADES,
+  recordatorioTocaEl,
+  sumarDias,
+  type Prioridad,
+  type RecordatorioTarea,
+  type Tarea,
+  type VistaTareas,
+} from '@asistente/shared';
 import type { PropsPagina } from '@/App';
 import { Cabecera } from '@/componentes/Cabecera';
 import { Boton, Cargando, Casilla, Campo, Segmentado, unir, Vacio } from '@/componentes/ui';
@@ -22,6 +35,16 @@ const VISTAS: { valor: VistaTareas; nombre: string; icono: typeof Sun }[] = [
   { valor: 'pendientes', nombre: 'Todas las pendientes', icono: Inbox },
   { valor: 'completadas', nombre: 'Completadas', icono: CheckCheck },
 ];
+
+const recordatorioDeHoy = (tarea: Tarea, hoy: string) => tarea.recordatorio !== null && recordatorioTocaEl(tarea.recordatorio, hoy);
+
+/** «Cada día 9:00», «Lunes 9:00»: para la columna de la derecha de la lista. */
+function recordatorioCorto(recordatorio: RecordatorioTarea): string {
+  const hora = recordatorio.hora.replace(/^0(\d)/, '$1');
+  if (recordatorio.frecuencia === 'diario') return `Cada día ${hora}`;
+  const dia = DIAS_SEMANA[(recordatorio.dia ?? 1) - 1] ?? '';
+  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${hora}`;
+}
 
 /** Agrupa las tareas por cuándo vencen (o cuándo se completaron). */
 function agrupar(tareas: Tarea[], vista: VistaTareas): { titulo: string; tareas: Tarea[]; aviso?: boolean }[] {
@@ -45,7 +68,8 @@ function agrupar(tareas: Tarea[], vista: VistaTareas): { titulo: string; tareas:
       tareas: pendientes.filter((t) => t.fechaLimite !== null && t.fechaLimite > sumarDias(hoy, 1) && t.fechaLimite <= enSemana),
     },
     { titulo: 'Más adelante', tareas: pendientes.filter((t) => t.fechaLimite !== null && t.fechaLimite > enSemana) },
-    { titulo: 'Sin fecha', tareas: pendientes.filter((t) => t.fechaLimite === null) },
+    { titulo: 'Recordatorios de hoy', tareas: pendientes.filter((t) => t.fechaLimite === null && recordatorioDeHoy(t, hoy)) },
+    { titulo: 'Sin fecha', tareas: pendientes.filter((t) => t.fechaLimite === null && !recordatorioDeHoy(t, hoy)) },
     { titulo: 'Completadas hoy', tareas: tareas.filter((t) => t.completada) },
   ];
   return grupos.filter((grupo) => grupo.tareas.length > 0);
@@ -56,6 +80,21 @@ export function Tareas({ onCapturar }: PropsPagina) {
   const [lista, setLista] = useState<string | null>(null);
   const [seleccionada, setSeleccionada] = useState<string | null>(null);
   const { data: tareas, isLoading } = useTareas(lista ? 'todas' : vista, lista ?? undefined);
+
+  // #/tareas?tarea=… (por ejemplo, al pulsar el aviso de un recordatorio): abre esa tarea.
+  useEffect(() => {
+    const abrirDesdeDireccion = () => {
+      const id = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tarea');
+      if (!id) return;
+      setLista(null);
+      setVista('pendientes');
+      setSeleccionada(id);
+      window.history.replaceState(null, '', '#/tareas');
+    };
+    abrirDesdeDireccion();
+    window.addEventListener('hashchange', abrirDesdeDireccion);
+    return () => window.removeEventListener('hashchange', abrirDesdeDireccion);
+  }, []);
   const { data: listas } = useListas();
   const { data: resumen } = useResumenTareas();
   const completar = useCompletarTarea();
@@ -213,15 +252,24 @@ function FilaTarea({
       </span>
       <span
         className={unir(
-          'flex w-[92px] shrink-0 items-center justify-end gap-1.5 text-right text-[12px]',
+          'flex w-[118px] shrink-0 items-center justify-end gap-1.5 text-right text-[12px]',
           atrasada ? 'font-medium text-peligro' : 'text-tinta-3',
         )}
+        title={tarea.recordatorio ? describirRecordatorio(tarea.recordatorio) : undefined}
       >
-        {tarea.fechaLimite && (
+        {tarea.fechaLimite ? (
           <>
             <CalendarDays className="size-3.5" />
             {diaRelativo(tarea.fechaLimite)}
           </>
+        ) : (
+          tarea.recordatorio &&
+          !tarea.completada && (
+            <>
+              <Bell className="size-3.5 text-acento" />
+              {recordatorioCorto(tarea.recordatorio)}
+            </>
+          )
         )}
       </span>
     </li>
@@ -315,6 +363,19 @@ function NuevaTarea({ vista, lista }: { vista: VistaTareas; lista: string | null
   );
 }
 
+type FrecuenciaElegida = 'no' | RecordatorioTarea['frecuencia'];
+
+/** Como Campo, pero sin <label>: para grupos de botones (un clic en el título no pulsa el primero). */
+function Grupo({ etiqueta, ayuda, children }: { etiqueta: string; ayuda?: string; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={etiqueta}>
+      <p className="mb-1.5 text-[12.5px] font-medium text-tinta-2">{etiqueta}</p>
+      {children}
+      {ayuda && <p className="mt-1.5 text-xs leading-relaxed text-tinta-3">{ayuda}</p>}
+    </div>
+  );
+}
+
 function DetalleTarea({ tarea, onCerrar }: { tarea: Tarea; onCerrar: () => void }) {
   const editar = useEditarTarea();
   const borrar = useBorrarTarea();
@@ -324,13 +385,29 @@ function DetalleTarea({ tarea, onCerrar }: { tarea: Tarea; onCerrar: () => void 
   const [lista, setLista] = useState(tarea.lista);
   const [prioridad, setPrioridad] = useState<Prioridad>(tarea.prioridad);
   const [fecha, setFecha] = useState(tarea.fechaLimite ?? '');
+  const [frecuencia, setFrecuencia] = useState<FrecuenciaElegida>(tarea.recordatorio?.frecuencia ?? 'no');
+  const [hora, setHora] = useState(tarea.recordatorio?.hora ?? '09:00');
+  const [dia, setDia] = useState(tarea.recordatorio?.dia ?? diaSemanaIso(fechaLocal()));
+
+  // El recordatorio solo existe sin fecha.
+  const recordatorio =
+    fecha || frecuencia === 'no' ? null : { frecuencia, hora: hora || '09:00', dia: frecuencia === 'semanal' ? dia : null };
+  const recordatorioCambiado =
+    (recordatorio === null) !== (tarea.recordatorio === null) ||
+    (recordatorio !== null &&
+      tarea.recordatorio !== null &&
+      (recordatorio.frecuencia !== tarea.recordatorio.frecuencia ||
+        recordatorio.hora !== tarea.recordatorio.hora ||
+        recordatorio.dia !== tarea.recordatorio.dia));
 
   const cambiado =
     titulo !== tarea.titulo ||
     descripcion !== (tarea.descripcion ?? '') ||
     lista !== tarea.lista ||
     prioridad !== tarea.prioridad ||
-    fecha !== (tarea.fechaLimite ?? '');
+    fecha !== (tarea.fechaLimite ?? '') ||
+    recordatorioCambiado;
+  const hoy = fechaLocal();
 
   return (
     <aside className="tarjeta sticky top-6 w-[380px] animate-aparecer p-6">
@@ -368,14 +445,77 @@ function DetalleTarea({ tarea, onCerrar }: { tarea: Tarea; onCerrar: () => void 
             opciones={PRIORIDADES.map((valor) => ({ valor, texto: PRIORIDAD[valor].nombre }))}
           />
         </Campo>
-        <div className="grid grid-cols-2 gap-3">
-          <Campo etiqueta="Fecha límite">
-            <input type="date" value={fecha} onChange={(evento) => setFecha(evento.target.value)} className="entrada w-full" />
-          </Campo>
-          <Campo etiqueta="Lista">
-            <input list="listas-sugeridas" value={lista} onChange={(evento) => setLista(evento.target.value)} className="entrada w-full" />
-          </Campo>
-        </div>
+        <Grupo etiqueta="Fecha límite">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-borde bg-fondo p-1 text-[12.5px]">
+            {[
+              { texto: 'Hoy', valor: hoy },
+              { texto: 'Mañana', valor: sumarDias(hoy, 1) },
+              { texto: 'Sin fecha', valor: '' },
+            ].map((opcion) => (
+              <button
+                key={opcion.texto}
+                onClick={() => setFecha(opcion.valor)}
+                className={unir('h-7 rounded-lg px-2.5 transition', fecha === opcion.valor ? 'bg-elevado text-tinta' : 'text-tinta-3 hover:text-tinta')}
+              >
+                {opcion.texto}
+              </button>
+            ))}
+            <input
+              type="date"
+              value={fecha}
+              onChange={(evento) => setFecha(evento.target.value)}
+              aria-label="Otra fecha"
+              className="h-7 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-tinta-2 outline-none"
+            />
+          </div>
+        </Grupo>
+        {fecha === '' && (
+          <Grupo etiqueta="Recordatorio" ayuda={recordatorio ? `${describirRecordatorio(recordatorio)}, con un aviso en este equipo mientras la app esté abierta.` : 'Sin fecha, puede avisarte cada día o cada semana.'}>
+            <Segmentado
+              valor={frecuencia}
+              onCambiar={setFrecuencia}
+              opciones={[
+                { valor: 'no', texto: 'No' },
+                { valor: 'diario', texto: 'Cada día' },
+                { valor: 'semanal', texto: 'Cada semana' },
+              ]}
+            />
+            {frecuencia !== 'no' && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                {frecuencia === 'semanal' && (
+                  <div className="flex gap-1" role="radiogroup" aria-label="Día de la semana">
+                    {DIAS_SEMANA.map((nombre, i) => (
+                      <button
+                        key={nombre}
+                        role="radio"
+                        aria-checked={dia === i + 1}
+                        aria-label={nombre}
+                        title={nombre}
+                        onClick={() => setDia(i + 1)}
+                        className={unir(
+                          'grid size-8 place-items-center rounded-lg border text-[12px] font-medium uppercase transition',
+                          dia === i + 1 ? 'border-acento/60 bg-acento/15 text-tinta' : 'border-borde text-tinta-3 hover:text-tinta',
+                        )}
+                      >
+                        {nombre === 'miércoles' ? 'X' : nombre.charAt(0)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <input
+                  type="time"
+                  value={hora}
+                  onChange={(evento) => setHora(evento.target.value)}
+                  aria-label="Hora del aviso"
+                  className="entrada h-8 w-[136px] py-0"
+                />
+              </div>
+            )}
+          </Grupo>
+        )}
+        <Campo etiqueta="Lista">
+          <input list="listas-sugeridas" value={lista} onChange={(evento) => setLista(evento.target.value)} className="entrada w-full" />
+        </Campo>
       </div>
       <p className="mt-5 text-[12px] text-tinta-3">
         Creada {haceTiempo(tarea.creadoEn)}
@@ -405,6 +545,7 @@ function DetalleTarea({ tarea, onCerrar }: { tarea: Tarea; onCerrar: () => void 
               lista: lista.trim() || 'Personal',
               prioridad,
               fechaLimite: fecha || null,
+              recordatorio,
             })
           }
         >

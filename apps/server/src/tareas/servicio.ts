@@ -1,10 +1,13 @@
-import { and, asc, desc, eq, gt, gte, ilike, isNotNull, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, ilike, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import {
   desdeFechaLocal,
+  diaSemanaIso,
   fechaLocal,
   PUNTOS,
   sumarDias,
   type Recompensa,
+  type RecordatorioTarea,
+  type RecordatorioTareaEntrada,
   type Tarea,
   type TareaCrear,
   type TareaEditar,
@@ -12,6 +15,7 @@ import {
 } from '@asistente/shared';
 import type { BaseDeDatos } from '../db/conexion';
 import { tareas } from '../db/schema';
+import { ErrorApi } from '../errores';
 import { otorgarPuntos, recompensaDesde, retirarPuntos, xpTotal } from '../progreso/puntos';
 import { camposComunes, deUsuario, tablaSincronizada, type Contexto } from '../sincronizado';
 
@@ -27,6 +31,7 @@ export function aTarea(fila: FilaTarea): Tarea {
     lista: fila.lista,
     prioridad: fila.prioridad,
     fechaLimite: fila.fechaLimite,
+    recordatorio: fila.fechaLimite ? null : (fila.recordatorio ?? null),
     completada: fila.completada,
     completadaEn: fila.completadaEn?.toISOString() ?? null,
     capturaId: fila.capturaId,
@@ -34,6 +39,27 @@ export function aTarea(fila: FilaTarea): Tarea {
 }
 
 const ordenPrioridad = sql`case ${tareas.prioridad} when 'alta' then 0 when 'media' then 1 else 2 end`;
+
+/** Tareas sin fecha cuyo recordatorio toca este día (cada día, o el día de la semana elegido). */
+function recordatorioTocaHoy(hoy: string): SQL {
+  return and(
+    isNull(tareas.fechaLimite),
+    isNotNull(tareas.recordatorio),
+    or(
+      sql`${tareas.recordatorio}->>'frecuencia' = 'diario'`,
+      sql`(${tareas.recordatorio}->>'dia')::int = ${diaSemanaIso(hoy)}`,
+    ),
+  )!;
+}
+
+const SOLO_SIN_FECHA = 'Un recordatorio diario o semanal es solo para tareas sin fecha: quita la fecha o el recordatorio.';
+
+/** El recordatorio que se guarda: con la fecha desde la que vale (si no ha cambiado, la de antes). */
+function recordatorioAGuardar(entrada: RecordatorioTareaEntrada, anterior: RecordatorioTarea | null = null): RecordatorioTarea {
+  const igual =
+    anterior && anterior.frecuencia === entrada.frecuencia && anterior.hora === entrada.hora && anterior.dia === entrada.dia;
+  return igual ? anterior : { frecuencia: entrada.frecuencia, hora: entrada.hora, dia: entrada.dia, desde: new Date().toISOString() };
+}
 
 export async function listarTareas(
   db: BaseDeDatos,
@@ -49,6 +75,7 @@ export async function listarTareas(
       condiciones.push(
         or(
           and(eq(tareas.completada, false), lte(tareas.fechaLimite, hoy)),
+          and(eq(tareas.completada, false), recordatorioTocaHoy(hoy)),
           and(eq(tareas.completada, true), gte(tareas.completadaEn, desdeFechaLocal(hoy))),
         ),
       );
@@ -106,7 +133,7 @@ export async function resumenDeHoy(db: BaseDeDatos, contexto: Contexto, ahora = 
   const hoy = fechaLocal(ahora);
   const [fila] = await db
     .select({
-      paraHoy: sql<string>`count(*) filter (where ${tareas.completada} = false and ${tareas.fechaLimite} = ${hoy})`,
+      paraHoy: sql<string>`count(*) filter (where ${tareas.completada} = false and (${tareas.fechaLimite} = ${hoy} or ${recordatorioTocaHoy(hoy)}))`,
       atrasadas: sql<string>`count(*) filter (where ${tareas.completada} = false and ${tareas.fechaLimite} < ${hoy})`,
       completadasHoy: sql<string>`count(*) filter (where ${tareas.completada} = true and ${tareas.completadaEn} >= ${desdeFechaLocal(hoy).toISOString()})`,
       pendientes: sql<string>`count(*) filter (where ${tareas.completada} = false)`,
@@ -124,6 +151,7 @@ export async function resumenDeHoy(db: BaseDeDatos, contexto: Contexto, ahora = 
 }
 
 export async function crearTarea(db: BaseDeDatos, datos: TareaCrear, contexto: Contexto, capturaId?: string) {
+  if (datos.fechaLimite && datos.recordatorio) throw new ErrorApi(400, 'datos_no_validos', SOLO_SIN_FECHA);
   return db.transaction(async (tx) => {
     const fila = await tabla.crear(
       tx,
@@ -134,6 +162,7 @@ export async function crearTarea(db: BaseDeDatos, datos: TareaCrear, contexto: C
         lista: datos.lista,
         prioridad: datos.prioridad,
         fechaLimite: datos.fechaLimite ?? null,
+        recordatorio: datos.recordatorio ? recordatorioAGuardar(datos.recordatorio) : null,
         capturaId: capturaId ?? null,
       },
       contexto,
@@ -143,8 +172,20 @@ export async function crearTarea(db: BaseDeDatos, datos: TareaCrear, contexto: C
 }
 
 export async function editarTarea(db: BaseDeDatos, id: string, datos: TareaEditar, contexto: Contexto) {
-  const { version, ...cambios } = datos;
-  return db.transaction(async (tx) => aTarea(await tabla.actualizar(tx, id, version, cambios, contexto)));
+  const { version, recordatorio, ...cambios } = datos;
+  return db.transaction(async (tx) => {
+    const actual = await tabla.obtener(tx, id, contexto);
+    const fechaFinal = cambios.fechaLimite !== undefined ? cambios.fechaLimite : actual.fechaLimite;
+    if (fechaFinal && recordatorio) throw new ErrorApi(400, 'datos_no_validos', SOLO_SIN_FECHA);
+    // Con fecha no hay recordatorio; sin fecha, se cambia solo si viene en la petición.
+    const nuevoRecordatorio = fechaFinal
+      ? null
+      : recordatorio === undefined
+        ? actual.recordatorio
+        : recordatorio && recordatorioAGuardar(recordatorio, actual.recordatorio);
+    const conRecordatorio = nuevoRecordatorio === actual.recordatorio ? cambios : { ...cambios, recordatorio: nuevoRecordatorio };
+    return aTarea(await tabla.actualizar(tx, id, version, conRecordatorio, contexto));
+  });
 }
 
 export async function borrarTarea(db: BaseDeDatos, id: string, version: number | undefined, contexto: Contexto) {

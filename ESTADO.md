@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión actual: 0.3.11 (5 de diciembre de 2026)
+Versión actual: 0.3.12 (13 de diciembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, un feed de noticias con foto en tus idiomas, notas y un sistema de puntos y niveles.
 
@@ -26,7 +26,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 | 3 | Cuentas: entrar con Google, invitaciones, varios usuarios y Google Calendar en los dos sentidos | Hecho | 0.3.0 |
 | 4 | Servidor en la nube (Oracle + Neon), sincronización al momento entre equipos e instaladores para Mac y Windows | Siguiente | 0.4.0 |
 | 5 | Claude y la sección Asistente: escribir o dictar, preguntar y recibir el resumen del día | Pendiente | 0.5.0 |
-| 6 | Recordatorios con aviso | Pendiente | 0.6.0 |
+| 6 | Recordatorios con aviso (el primer paso, los de las tareas sin fecha, ya está en la 0.3.12) | Pendiente | 0.6.0 |
 | 7 | App ligera para el móvil: apuntar, resumen del día y avisos | Pendiente | 0.7.0 |
 | — | WhatsApp | Aparcado: el diseño deja preparada cualquier vía de entrada | — |
 
@@ -48,7 +48,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 **App de escritorio (Mac y Windows, con Electron)**
 
 - **Inicio:** saludo, progreso del día, agenda de hoy con la hora actual, tareas y hábitos de hoy para marcar sin salir, noticias para ti, nivel, racha y gráfico de actividad.
-- **Tareas:** vistas Hoy, Próximas, Todas y Completadas; listas (Trabajo, Casa, Finanzas…); prioridad y fecha; atrasadas en rojo; panel de detalle para editar.
+- **Tareas:** vistas Hoy, Próximas, Todas y Completadas; listas (Trabajo, Casa, Finanzas…); prioridad y fecha (o sin fecha); atrasadas en rojo; panel de detalle para editar. Las tareas sin fecha pueden tener un **recordatorio** cada día o cada semana, con aviso del sistema.
 - **Calendario:**
   - Mes completo, panel del día, crear y editar eventos (también de día completo).
   - 11 categorías (Personal, Trabajo, Salud, Deporte, Estudios, Familia, Social, Ocio, Viajes, Hogar y Finanzas), cada una con su color e icono.
@@ -77,7 +77,7 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 - API para cuentas, invitaciones, Google Calendar, notas, tareas, eventos, hábitos, temas, noticias, progreso, captura y ajustes (ver README).
 - Cada registro tiene dueño, versión y borrado lógico, y cada cambio se anota en el registro de cambios del usuario: la base de la sincronización entre equipos.
 - Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`. Las bases de datos de la 0.1.x y 0.2.x se actualizan solas.
-- 210 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
+- 219 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
 
 ## Limitaciones conocidas
 
@@ -93,6 +93,10 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
   - Los datos de ejemplo no se suben nunca.
   - Google solo tiene 11 colores: cada color de la app se ve allí con el más parecido. Los iconos y las categorías solo existen en la app.
   - Los festivos son de solo lectura y se traen cada 12 horas (o al pulsar Sincronizar). Solo los de calendarios de festivos de Google; las fiestas locales de tu ciudad no están en ellos.
+- **Recordatorios de tareas:**
+  - Avisan con la app abierta (o al abrirla, hasta 12 horas después), en cada equipo.
+  - Mientras se arranca con `pnpm dev`, en el Mac los avisos salen a nombre de «Electron»: la primera vez hay que permitirlos en Ajustes del Sistema → Notificaciones.
+  - Solo diarios o semanales, y solo en tareas sin fecha.
 - **Captura rápida con reglas**, no con IA: entiende frases habituales, no cualquier frase. Claude llega en el hito 5.
 - **Noticias:**
   - Necesitan internet; sin conexión se ven titulares de ejemplo, marcados como tales.
@@ -105,12 +109,13 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 
 ## Siguiente paso
 
-1. Revisar tus temas de noticias (0.3.11): en Temas e idiomas, los que no encuentran nada salen marcados. Escríbelos con alternativas separadas por comas.
-2. Activar los festivos (0.3.10):
+1. Probar los recordatorios (0.3.12): quita la fecha a una tarea, ponle un recordatorio para dentro de unos minutos y deja la app abierta. Si no ves el aviso, permite las notificaciones de «Electron» en Ajustes del Sistema → Notificaciones.
+2. Revisar tus temas de noticias (0.3.11): en Temas e idiomas, los que no encuentran nada salen marcados. Escríbelos con alternativas separadas por comas.
+3. Activar los festivos (0.3.10):
    - En Google Cloud, añadir el permiso `calendar.calendarlist.readonly` (Google Auth Platform → Acceso a datos).
    - En la app, Ajustes → Tu cuenta → Festivos → **Dar permiso**.
    - Probar también lo de la 0.3.9: colores e iconos nuevos, y el color de los eventos en Google Calendar.
-3. Hito 4, la nube. Hace falta:
+4. Hito 4, la nube. Hace falta:
    - [ ] Cuenta en Oracle Cloud (pide tarjeta para verificar; no cobra si nos quedamos en lo gratuito).
    - [ ] Cuenta en Neon.
    - [ ] Un dominio (opcional; se puede empezar con uno gratuito).

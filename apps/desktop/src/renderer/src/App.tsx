@@ -13,6 +13,7 @@ import { Notas } from './paginas/Notas';
 import { Noticias } from './paginas/Noticias';
 import { Progreso } from './paginas/Progreso';
 import { Tareas } from './paginas/Tareas';
+import { AvisosTareas } from './componentes/AvisosTareas';
 
 export interface PropsPagina {
   onCapturar: () => void;
@@ -106,6 +107,7 @@ function Principal() {
           <Pagina onCapturar={() => setCapturaAbierta(true)} />
         </div>
       </main>
+      <AvisosTareas />
       <CapturaRapida
         abierta={capturaAbierta}
         textoInicial={textoInicial}

@@ -2,6 +2,21 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.3.12] - 2026-12-13
+
+Tareas sin fecha y recordatorios.
+
+### Añadido
+- **Quitar la fecha de una tarea:** en el panel de la tarea, «Fecha límite» tiene **Hoy**, **Mañana** y **Sin fecha**, además del calendario.
+- **Recordatorio diario o semanal** para las tareas sin fecha: **Cada día** o **Cada semana** (eligiendo el día), a la hora que quieras.
+  - A esa hora, aviso del sistema con la app abierta. Si la app estaba cerrada, el aviso llega al abrirla (hasta 12 horas después). Cada equipo avisa una vez.
+  - Al pulsar el aviso, la app se pone delante con la tarea abierta.
+  - Las tareas cuyo recordatorio toca hoy salen en **Hoy**, en el grupo «Recordatorios de hoy», y en las tareas de hoy de **Inicio**.
+  - En la lista, una campana con el día y la hora.
+  - Si le pones fecha a la tarea, el recordatorio se quita.
+- La demo trae tres tareas con recordatorio.
+- Migración `0010` y 9 pruebas nuevas (219 en total).
+
 ## [0.3.11] - 2026-12-05
 
 Noticias más cercanas a tus temas, y solo en tus idiomas.

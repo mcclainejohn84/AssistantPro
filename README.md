@@ -50,7 +50,8 @@ Para cerrar todo, pulsa `Ctrl+C` en la Terminal.
 2. En **Hábitos**, marca "15 minutos de ejercicio": la racha llega a 14 días y ganas el premio de racha.
 3. Completa tareas en **Inicio** hasta subir de nivel.
 4. En **Noticias → Temas e idiomas**, elige tus idiomas y escribe un tema que te interese (se traduce solo). Si una noticia no te interesa, quítala con la ✕; si no te interesa nada de ese medio, ocúltalo con el ojo tachado.
-5. En **Calendario**, abre un evento y despliega **Color e icono**: hay 16 colores y 67 iconos (los mismos que en los hábitos). Con Google Calendar conectado, el color también se ve en Google.
+5. En **Tareas**, abre una tarea, pulsa **Sin fecha** y ponle un recordatorio **Cada día** o **Cada semana**: a esa hora te llega un aviso (con la app abierta).
+6. En **Calendario**, abre un evento y despliega **Color e icono**: hay 16 colores y 67 iconos (los mismos que en los hábitos). Con Google Calendar conectado, el color también se ve en Google.
 
 Atajos: ⌘K captura rápida, ⌘1…⌘8 cambian de sección, Esc cierra ventanas. En Windows, Ctrl en lugar de ⌘.
 
@@ -215,6 +216,7 @@ pnpm version:nueva 0.3.0   # cambia la versión de todos los paquetes
 | No veo mis datos de antes en la cuenta de Google | Están en la demo: cierra sesión y pulsa **Entrar en modo local**. La cuenta de Google empieza vacía a propósito |
 | Google dice `redirect_uri_mismatch` | La URI de redireccionamiento del cliente de Google tiene que ser exactamente `http://127.0.0.1:3050/auth/google/callback` (con el puerto que uses) |
 | "Google no ha verificado esta aplicación" | Es normal en una app personal: **Configuración avanzada → Ir a AssistantPro** |
+| No me llegan los avisos de los recordatorios | La app tiene que estar abierta (o abrirse en las 12 horas siguientes). En el Mac, mira **Ajustes del Sistema → Notificaciones**: mientras arrancas con `pnpm dev`, la app sale como «Electron» y tiene que tener los avisos permitidos |
 | No salen los festivos | Mira **Ajustes → Tu cuenta → Festivos**. Si pide permiso, añade `calendar.calendarlist.readonly` en Google Cloud (ver [Festivos](#entrar-con-google)) y pulsa **Dar permiso**. Si dice que no tienes calendarios de festivos, añádelos en Google Calendar y pulsa **Sincronizar** |
 | El calendario dice "Sin permiso para tu calendario" | Al entrar no marcaste el acceso al calendario. Pulsa **Conectar** en Ajustes o en el Calendario y acéptalo |
 | No se puede arrancar: "Falta ADMIN_EMAIL" | Con Google configurado hace falta tu correo de administrador en `apps/server/.env` |
