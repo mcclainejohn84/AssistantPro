@@ -1,5 +1,5 @@
 import { and, eq, sql, type SQL } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { TablaSincronizada } from '@asistente/shared';
 import { registrarCambio } from './cambios/registro';
 import type { BaseDeDatos, Transaccion } from './db/conexion';
@@ -24,14 +24,14 @@ type TablaConSincronizacion =
   | typeof capturas;
 
 /** Condición "el registro es de este usuario" para cualquier tabla con dueño. */
-export function deUsuario(tabla: { usuarioId: AnyPgColumn }, contexto: Contexto): SQL {
+export function deUsuario(tabla: { usuarioId: AnySQLiteColumn }, contexto: Contexto): SQL {
   return eq(tabla.usuarioId, contexto.usuarioId);
 }
 
 /**
  * Operaciones comunes a las tablas sincronizadas: leer, crear, cambiar y borrar (borrado lógico),
  * siempre dentro de los datos del usuario del contexto, con control de versiones y su anotación
- * en el registro de cambios, en la misma transacción.
+ * en el registro de cambios (en SQLite, la secuencia del registro ya sigue el orden de escritura).
  */
 export function tablaSincronizada<T extends TablaConSincronizacion>(
   tabla: T,
@@ -106,7 +106,7 @@ export function tablaSincronizada<T extends TablaConSincronizacion>(
         .set({
           ...permitidos,
           version: sql`${columnas.version} + 1`,
-          modificadoEn: sql`now()`,
+          modificadoEn: new Date(),
         })
         .where(condicion(id, version, contexto))
         .returning();
@@ -123,7 +123,7 @@ export function tablaSincronizada<T extends TablaConSincronizacion>(
     async borrar(tx: Transaccion, id: string, version: number | undefined, contexto: Contexto): Promise<void> {
       const [fila] = await tx
         .update(columnas)
-        .set({ borrado: true, version: sql`${columnas.version} + 1`, modificadoEn: sql`now()` })
+        .set({ borrado: true, version: sql`${columnas.version} + 1`, modificadoEn: new Date() })
         .where(condicion(id, version, contexto))
         .returning({ id: columnas.id, version: columnas.version });
       if (!fila) throw await errorDeEscritura(tx, id, contexto);

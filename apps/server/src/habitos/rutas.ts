@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { Plugin } from '../http/enrutador';
 import { z } from 'zod';
 import { HabitoCrearSchema, HabitoEditarSchema, HabitoMarcarSchema } from '@asistente/shared';
 import { contextoDe } from '../auth/peticion';
@@ -12,7 +12,7 @@ const HabitosConsulta = z.object({ archivados: z.enum(['si', 'no']).default('no'
 
 /** Tareas diarias permanentes (hábitos). */
 export const rutasHabitos =
-  (db: BaseDeDatos): FastifyPluginAsync =>
+  (db: BaseDeDatos): Plugin =>
   async (app) => {
     app.get('/habitos', async (peticion) => {
       const { archivados } = validar(HabitosConsulta, peticion.query);

@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { Plugin } from '../http/enrutador';
 import { z } from 'zod';
 import {
   NotaBorrarSchema,
@@ -14,7 +14,7 @@ import { borrarNota, crearNota, editarNota, listarNotas, obtenerNota } from './s
 const ParametrosId = z.object({ id: z.uuid('El id debe ser un UUID') });
 
 export const rutasNotas =
-  (db: BaseDeDatos): FastifyPluginAsync =>
+  (db: BaseDeDatos): Plugin =>
   async (app) => {
     app.get('/notas', async (peticion) => {
       const consulta = validar(NotasConsultaSchema, peticion.query);

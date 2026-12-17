@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión actual: 0.3.12 (13 de diciembre de 2026)
+Versión actual: 0.4.0 (17 de diciembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, un feed de noticias con foto en tus idiomas, notas y un sistema de puntos y niveles.
 
@@ -12,9 +12,9 @@ Desde la 0.3.4, en tu Mac hay **dos formas de entrar**:
 
 Sin Google configurado, solo existe el modo local.
 
-Se arranca con `pnpm dev`. Cómo configurar Google e invitar: [README](README.md#entrar-con-google). Qué se protege y cómo: [SEGURIDAD.md](SEGURIDAD.md).
+Desde la 0.4.0 el servidor puede vivir **en Cloudflare** (Workers y base de datos D1, en el plan gratuito). Con él en la nube, tus datos están disponibles desde cualquier equipo, y es la base de la app del móvil (0.4.1). Se pone en marcha con `pnpm nube:configurar` y, a partir de ahí, la app se abre con `pnpm app`. El modo local (la demo) sigue funcionando en el Mac con `pnpm dev`.
 
-De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde equipos que lleguen a él. La nube es el siguiente hito.
+Cómo configurar Google, la nube e invitar: [README](README.md#entrar-con-google). Qué se protege y cómo: [SEGURIDAD.md](SEGURIDAD.md).
 
 ## Hitos
 
@@ -24,10 +24,10 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 | 1 | Servidor, esquema de datos y API de notas | Hecho | 0.1.0 |
 | 2 | Prototipo para enseñar: app de escritorio, tareas, calendario, hábitos, noticias, notas, puntos y niveles | Hecho | 0.2.0 |
 | 3 | Cuentas: entrar con Google, invitaciones, varios usuarios y Google Calendar en los dos sentidos | Hecho | 0.3.0 |
-| 4 | Servidor en la nube (Oracle + Neon), sincronización al momento entre equipos e instaladores para Mac y Windows | Siguiente | 0.4.0 |
+| 4 | Servidor en la nube (Cloudflare Workers + D1), app web para el móvil con avisos, sincronización al momento e instaladores | En curso: el servidor en la nube ya está (0.4.0) | 0.4.x |
 | 5 | Claude y la sección Asistente: escribir o dictar, preguntar y recibir el resumen del día | Pendiente | 0.5.0 |
 | 6 | Recordatorios con aviso (el primer paso, los de las tareas sin fecha, ya está en la 0.3.12) | Pendiente | 0.6.0 |
-| 7 | App ligera para el móvil: apuntar, resumen del día y avisos | Pendiente | 0.7.0 |
+| 7 | App ligera para el móvil: se adelanta al hito 4 (0.4.1 y 0.4.2) | Adelantado | 0.4.1 |
 | — | WhatsApp | Aparcado: el diseño deja preparada cualquier vía de entrada | — |
 
 ## Qué funciona
@@ -76,15 +76,19 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
 
 - API para cuentas, invitaciones, Google Calendar, notas, tareas, eventos, hábitos, temas, noticias, progreso, captura y ajustes (ver README).
 - Cada registro tiene dueño, versión y borrado lógico, y cada cambio se anota en el registro de cambios del usuario: la base de la sincronización entre equipos.
-- Base de datos local sin configurar nada (PGlite), o Neon con `DATABASE_URL`. Las bases de datos de la 0.1.x y 0.2.x se actualizan solas.
-- 219 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
+- **En la nube (0.4.0):** el mismo servidor funciona en Cloudflare Workers con la base de datos D1, o en el Mac (modo local y pruebas) con SQLite. Un cron cada 5 minutos sincroniza Google Calendar y renueva las noticias poco a poco.
+- `pnpm nube:configurar` lo pone todo en marcha: crea las tablas, sube el servidor, guarda los secretos en Cloudflare sin enseñarlos y copia tus datos del Mac a la nube (una sola vez).
+- 220 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
 
 ## Limitaciones conocidas
 
-- **Un solo servidor, en tu Mac:**
-  - Los invitados solo pueden entrar desde un equipo que llegue a él.
-  - Los cambios entre equipos no llegan al momento: hay que recargar.
-  - Las dos cosas se resuelven con la nube (hito 4).
+- **Nube, plan gratuito de Cloudflare:**
+  - 10 ms de CPU por petición. Por eso las noticias se buscan de una en una: cada vez que abres Noticias se renueva una búsqueda, y el cron renueva dos cada 5 minutos. Con muchos temas, algunas noticias tardan un rato en aparecer o en renovarse.
+  - Si algún día se queda corto, el plan de pago cuesta 5 $ al mes (lo decides tú; ahora no hace falta).
+  - Los límites de peticiones por minuto se cuentan en cada copia del servidor, así que en la nube son aproximados (ver SEGURIDAD.md).
+  - Una sincronización completa de un calendario de Google muy grande podría pasarse del tiempo de CPU. Al copiar tus datos del Mac se conserva el punto de sincronización, así que no hace falta.
+- **Cambios entre equipos:** no llegan al momento; hay que recargar.
+- **Al pasar a la nube hay que volver a entrar con Google** una vez en cada equipo (las sesiones guardadas son del servidor del Mac).
 - **Aviso de Google** "app no verificada" al entrar: normal en una app personal; hasta 100 usuarios. Para abrirla al público hay que pasar la verificación de Google.
 - **Google Calendar:**
   - Solo el calendario principal.
@@ -104,22 +108,18 @@ De momento el servidor vive en tu Mac: los invitados solo pueden entrar desde eq
   - Las condiciones del RSS de Bing solo permiten usarlo en un lector para uso personal y no comercial. Antes de abrir la app a más gente (hito 4) habrá que cambiar a una fuente de noticias con licencia.
   - La traducción automática de los temas (MyMemory) a veces no acierta: se corrige a mano en Temas e idiomas.
   - El filtro de temas busca las palabras, no entiende el sentido: una noticia que habla del tema con otras palabras no sale. Para eso hará falta Claude (hito 5).
-- **App sin instalador ni firma:** se arranca con `pnpm dev`.
+- **App sin instalador ni firma:** se arranca con `pnpm app` (nube) o `pnpm dev` (servidor en el Mac).
 - Más detalles de seguridad pendientes en [SEGURIDAD.md](SEGURIDAD.md#lo-que-falta-conocido).
 
 ## Siguiente paso
 
-1. Probar los recordatorios (0.3.12): quita la fecha a una tarea, ponle un recordatorio para dentro de unos minutos y deja la app abierta. Si no ves el aviso, permite las notificaciones de «Electron» en Ajustes del Sistema → Notificaciones.
-2. Revisar tus temas de noticias (0.3.11): en Temas e idiomas, los que no encuentran nada salen marcados. Escríbelos con alternativas separadas por comas.
-3. Activar los festivos (0.3.10):
-   - En Google Cloud, añadir el permiso `calendar.calendarlist.readonly` (Google Auth Platform → Acceso a datos).
-   - En la app, Ajustes → Tu cuenta → Festivos → **Dar permiso**.
-   - Probar también lo de la 0.3.9: colores e iconos nuevos, y el color de los eventos en Google Calendar.
-4. Hito 4, la nube. Hace falta:
-   - [ ] Cuenta en Oracle Cloud (pide tarjeta para verificar; no cobra si nos quedamos en lo gratuito).
-   - [ ] Cuenta en Neon.
-   - [ ] Un dominio (opcional; se puede empezar con uno gratuito).
-   - [x] Instalar la app de Claude en el repositorio de GitHub para poder subir el código.
+1. Poner en marcha la nube (0.4.0), en la carpeta del proyecto en el Mac:
+   - `pnpm install` y después `pnpm nube:configurar`. La primera vez se abre el navegador para entrar en Cloudflare: entra con la cuenta de WHArmy y acepta.
+   - Al terminar, enseña una dirección `…/auth/google/callback`: añádela en Google Cloud → Credenciales → tu cliente OAuth → URIs de redirección autorizados.
+   - Abre la app con `pnpm app` y entra con Google. Deberías ver tus tareas, notas, hábitos y eventos de siempre.
+2. Siguiente versión, 0.4.1: la app web para el móvil (Hoy, tareas, calendario, hábitos y captura rápida), sin instalar nada.
+3. Después, 0.4.2: avisos en el móvil (tareas que vencen, recordatorios, eventos).
+4. Pendiente de antes: los permisos de festivos en Google Cloud (0.3.10), revisar los temas de noticias (0.3.11) y permitir los avisos de «Electron» (0.3.12).
 
 ## Dónde está cada cosa
 

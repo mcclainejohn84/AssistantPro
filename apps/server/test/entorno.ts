@@ -1,13 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
-import type { InjectOptions } from 'fastify';
 import type { IdentidadGoogle } from '../src/google/proveedor';
 import { construirApp } from '../src/app';
 import { crearSesion } from '../src/auth/sesiones';
 import { crearCifrador, generarClave } from '../src/cifrado';
-import { abrirBaseDeDatos } from '../src/db/conexion';
+import { abrirBaseDeDatos } from '../src/db/local';
+import type { OpcionesInyectar } from '../src/http/enrutador';
 import { ID_PROPIETARIO, usuarios } from '../src/db/schema';
-import { crearServicioNoticias, type Descargar } from '../src/noticias/servicio';
+import type { Descargar } from '../src/noticias/servicio';
 import type { Traducir } from '../src/noticias/traductor';
 import { crearGoogleFalso } from './google-falso';
 
@@ -27,12 +27,14 @@ interface OpcionesEntorno {
   /** Con Google, permitir también la entrada local (como en el Mac con Google configurado). */
   entradaLocal?: boolean;
   hostsPermitidos?: string[] | null;
+  /** Búsquedas de noticias por petición (como en la nube). Por defecto, todas. */
+  presupuestoNoticias?: number;
   /** Límites reales de peticiones (por defecto se multiplican para poder repetir flujos). */
   limitesReales?: boolean;
 }
 
 /**
- * Servidor con una base de datos PGlite en memoria, recién migrada, y un Google de mentira.
+ * Servidor con una base de datos SQLite temporal, recién migrada, y un Google de mentira.
  * `peticion` va con la sesión del usuario propietario (el de los datos de la 0.2.x).
  */
 export async function crearEntorno({
@@ -42,10 +44,10 @@ export async function crearEntorno({
   entradaLocal = modo === 'local',
   hostsPermitidos = null,
   limitesReales = false,
+  presupuestoNoticias,
 }: OpcionesEntorno = {}) {
   const conexion = await abrirBaseDeDatos({
-    databaseUrl: undefined,
-    datosDir: null,
+    archivo: null,
     migracionesDir: path.resolve(import.meta.dirname, '../drizzle'),
   });
   const google = crearGoogleFalso();
@@ -60,7 +62,7 @@ export async function crearEntorno({
     hostsPermitidos,
     limitePeticiones: limitesReales ? 600 : 100_000,
     multiplicadorLimites: limitesReales ? 1 : 1000,
-    noticias: crearServicioNoticias({ descargar }),
+    noticias: { descargar, presupuesto: presupuestoNoticias },
     traducir,
   });
   const { app } = construida;
@@ -70,7 +72,7 @@ export async function crearEntorno({
 
   const conToken =
     (tokenDeSesion: string) =>
-    (opciones: InjectOptions) =>
+    (opciones: OpcionesInyectar) =>
       app.inject({ ...opciones, headers: { authorization: `Bearer ${tokenDeSesion}`, ...opciones.headers } });
 
   /** Crea un usuario con su sesión, sin pasar por Google (para probar el aislamiento). */

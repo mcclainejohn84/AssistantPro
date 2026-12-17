@@ -27,7 +27,9 @@ Claude programa; el usuario decide qué se construye y cómo, y prueba cada camb
 - Si cambia el esquema (`apps/server/src/db/schema.ts`), genera la migración con `pnpm --filter @asistente/server db:generar`. No edites migraciones que ya estén en una versión publicada.
 - Nunca subas `.env`, claves ni tokens.
 - El servidor usa por defecto el puerto 3050. No uses el 3000 para nada del proyecto: lo ocupan otras aplicaciones del usuario.
-- Las pruebas usan PGlite en memoria: no necesitan base de datos externa.
+- La base de datos es SQLite: D1 en la nube (Cloudflare Workers) y libSQL en el Mac y en las pruebas, que no necesitan base de datos externa. D1 no tiene transacciones interactivas: `transaccion()` ejecuta los pasos seguidos, así que las comprobaciones van antes de escribir.
+- El servidor tiene que caber en el plan gratuito de Cloudflare: 10 ms de CPU y 50 descargas de fuera por petición. Lo costoso se hace poco a poco (presupuesto por petición) o en el cron (`src/worker.ts`). El trabajo que sigue tras responder se lanza con `enSegundoPlano()`.
+- Los secretos de la nube van en Cloudflare (los guarda `pnpm nube:configurar`), nunca en `wrangler.toml`.
 - La app de escritorio (`apps/desktop`) nunca guarda el token en la interfaz: todas las llamadas pasan por el proceso principal (`window.asistente.api`).
 - Los colores, tipografías y animaciones de la app viven en `apps/desktop/src/renderer/src/app.css` (`@theme`). Usa esas variables, no colores sueltos.
 - Si añades datos o funciones nuevas, actualiza los datos de ejemplo (`apps/server/src/demo/cargar.ts`) para que se vean en la demo.
@@ -41,6 +43,6 @@ Claude programa; el usuario decide qué se construye y cómo, y prueba cada camb
 - Todo lo que entra se valida con Zod y con lista de campos permitidos; nunca se pasa un cuerpo entero a la base de datos.
 - Las rutas de entrar, invitar y las costosas llevan límite de peticiones (`limite(…)`).
 - Nunca se registran tokens, cabeceras, códigos de Google ni cuerpos completos. Los errores al usuario son genéricos.
-- Los secretos solo en `.env` (nunca en el código ni en Git). Si uno se filtra, se cambia, no basta con borrarlo.
+- Los secretos solo en `.env` y en los secretos del Worker de Cloudflare (nunca en el código ni en Git). Si uno se filtra, se cambia, no basta con borrarlo.
 - En la app de escritorio, el token solo lo maneja el proceso principal; no se activa `nodeIntegration` ni se cargan páginas externas dentro de la app.
 - Revisión de seguridad con el plugin securitymaxxing (`/securitymaxxing:diff`, `:authn`, `:authz`) antes de cada versión menor.

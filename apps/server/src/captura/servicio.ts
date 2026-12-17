@@ -13,6 +13,7 @@ import { crearHabito } from '../habitos/servicio';
 import { crearNota } from '../notas/servicio';
 import { tablaSincronizada, type Contexto } from '../sincronizado';
 import { crearTarea } from '../tareas/servicio';
+import { transaccion } from '../db/conexion';
 
 const tablaCapturas = tablaSincronizada(capturas, 'capturas', 'La captura');
 
@@ -26,7 +27,7 @@ export async function capturar(
   contexto: Contexto,
   ahora = new Date(),
 ): Promise<ResultadoCaptura> {
-  const captura = await db.transaction((tx) =>
+  const captura = await transaccion(db, (tx) =>
     tablaCapturas.crear(
       tx,
       { id: randomUUID(), textoOriginal: texto, origen: 'app', dispositivoId: contexto.dispositivoId },
@@ -96,7 +97,7 @@ export async function capturar(
       }
     }
 
-    await db.transaction((tx) =>
+    await transaccion(db, (tx) =>
       tablaCapturas.actualizar(
         tx,
         captura.id,
@@ -107,7 +108,7 @@ export async function capturar(
     );
     return { capturaId: captura.id, interpretacion, registroId, recompensa };
   } catch (error) {
-    await db.transaction((tx) =>
+    await transaccion(db, (tx) =>
       tablaCapturas.actualizar(
         tx,
         captura.id,

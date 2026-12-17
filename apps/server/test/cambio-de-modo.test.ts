@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { construirApp } from '../src/app';
 import { crearSesion } from '../src/auth/sesiones';
@@ -134,57 +132,5 @@ describe('al cambiar la configuración y reiniciar', () => {
     const local = await rearrancar(entorno.db, 'local');
     expect((await local.conToken(invitado.token)).statusCode).toBe(401);
     expect((await local.conToken(propietario.token)).statusCode).toBe(200);
-  });
-});
-
-describe('migración 0003: la demo vuelve al modo local', () => {
-  /** Vuelve a ejecutar la migración (las pruebas ya la ejecutaron sobre una base de datos vacía). */
-  async function migrar(db: BaseDeDatos) {
-    const archivo = readFileSync(path.resolve(import.meta.dirname, '../drizzle/0003_demo_local.sql'), 'utf8');
-    for (const sentencia of archivo.split('--> statement-breakpoint')) {
-      if (sentencia.trim()) await db.execute(sql.raw(sentencia));
-    }
-  }
-
-  it('si el administrador se había quedado con la demo (0.3.0–0.3.3), se la devuelve al modo local', async () => {
-    entorno = await crearEntorno({ modo: 'google', entradaLocal: true });
-    const { db } = entorno;
-    // Como quedaba tras entrar con Google en la 0.3.3: la demo enlazada a la cuenta del administrador.
-    await entorno.peticion({ method: 'POST', url: '/notas', payload: { texto: 'Nota de la demo' } });
-    await db.update(usuarios).set({ googleSub: 'sub-admin', email: ADMIN, nombre: 'Ana', rol: 'admin' }).where(eq(usuarios.id, ID_PROPIETARIO));
-    await db.insert(cuentasGoogle).values({ usuarioId: ID_PROPIETARIO, refreshTokenCifrado: 'v1.cifrado', alcances: 'openid' });
-    const inicio = new Date();
-    const fin = new Date(inicio.getTime() + 3_600_000);
-    await db.insert(citas).values([
-      { usuarioId: ID_PROPIETARIO, titulo: 'De Google', inicio, fin, googleEventoId: 'g1', googleEtag: 'e1' },
-      { usuarioId: ID_PROPIETARIO, titulo: 'Hecho en la app', inicio, fin, googlePendiente: true },
-    ]);
-
-    await migrar(db);
-
-    const [demo] = await db.select().from(usuarios).where(eq(usuarios.id, ID_PROPIETARIO));
-    expect(demo).toMatchObject({ googleSub: null, email: 'propietario@local', nombre: null, rol: 'usuario', activo: true });
-    expect(await db.select().from(cuentasGoogle).where(eq(cuentasGoogle.usuarioId, ID_PROPIETARIO))).toEqual([]);
-    const quedan = await db.select().from(citas).where(eq(citas.usuarioId, ID_PROPIETARIO));
-    expect(quedan.map((cita) => cita.titulo)).toEqual(['Hecho en la app']);
-    expect(quedan[0]!.googlePendiente).toBe(false);
-    // Sus sesiones eran de la cuenta de Google: dejan de valer.
-    const sesiones = await db.select().from(dispositivos).where(eq(dispositivos.usuarioId, ID_PROPIETARIO));
-    expect(sesiones.every((sesion) => sesion.revocado)).toBe(true);
-
-    // Al entrar con Google, el administrador estrena cuenta; la demo conserva lo suyo.
-    const admin = await entorno.entrarConGoogle(identidad(ADMIN, 'sub-admin'));
-    const yo = (await admin.peticion!({ method: 'GET', url: '/auth/yo' })).json();
-    expect(yo.usuario.id).not.toBe(ID_PROPIETARIO);
-    expect((await admin.peticion!({ method: 'GET', url: '/notas' })).json().notas).toEqual([]);
-    const demoOtraVez = entorno.conToken((await entrarEnLocal(entorno)).json().token);
-    const notas = (await demoOtraVez({ method: 'GET', url: '/notas' })).json().notas;
-    expect(notas.map((nota: { texto: string }) => nota.texto)).toContain('Nota de la demo');
-  });
-
-  it('si la demo nunca se enlazó con Google, no le cierra las sesiones', async () => {
-    entorno = await crearEntorno({ modo: 'google', entradaLocal: true });
-    await migrar(entorno.db);
-    expect((await entorno.peticion({ method: 'GET', url: '/auth/yo' })).statusCode).toBe(200);
   });
 });

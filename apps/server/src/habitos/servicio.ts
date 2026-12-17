@@ -16,6 +16,7 @@ import { ErrorApi } from '../errores';
 import { otorgarPuntos, recompensaDesde, retirarPuntos, xpTotal } from '../progreso/puntos';
 import { camposComunes, deUsuario, tablaSincronizada, type Contexto } from '../sincronizado';
 import { calcularEstadisticas } from './estadisticas';
+import { transaccion } from '../db/conexion';
 
 const tabla = tablaSincronizada(habitos, 'habitos', 'El hábito');
 
@@ -90,7 +91,7 @@ async function obtenerConEstadisticas(tx: Transaccion, contexto: Contexto, id: s
 }
 
 export async function crearHabito(db: BaseDeDatos, datos: HabitoCrear, contexto: Contexto) {
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     const [ultimo] = await tx
       .select({ orden: sql<number>`coalesce(max(${habitos.orden}), -1)` })
       .from(habitos)
@@ -114,14 +115,14 @@ export async function crearHabito(db: BaseDeDatos, datos: HabitoCrear, contexto:
 
 export async function editarHabito(db: BaseDeDatos, id: string, datos: HabitoEditar, contexto: Contexto) {
   const { version, ...cambios } = datos;
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     await tabla.actualizar(tx, id, version, cambios, contexto);
     return obtenerConEstadisticas(tx, contexto, id, fechaLocal());
   });
 }
 
 export async function borrarHabito(db: BaseDeDatos, id: string, version: number | undefined, contexto: Contexto) {
-  await db.transaction((tx) => tabla.borrar(tx, id, version, contexto));
+  await transaccion(db, (tx) => tabla.borrar(tx, id, version, contexto));
 }
 
 /**
@@ -142,7 +143,7 @@ export async function marcarHabito(
     throw new ErrorApi(400, 'datos_no_validos', 'Solo se pueden marcar los últimos 30 días');
   }
 
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     const habito = await tabla.obtener(tx, id, contexto);
     const xpAntes = await xpTotal(tx, contexto);
     const [registro] = await tx
@@ -171,7 +172,7 @@ export async function marcarHabito(
     } else {
       const [cambiado] = await tx
         .update(habitoRegistros)
-        .set({ borrado: !hecho, version: sql`${habitoRegistros.version} + 1`, modificadoEn: sql`now()` })
+        .set({ borrado: !hecho, version: sql`${habitoRegistros.version} + 1`, modificadoEn: new Date() })
         .where(and(eq(habitoRegistros.id, registro.id), deUsuario(habitoRegistros, contexto)))
         .returning();
       registroId = cambiado!.id;

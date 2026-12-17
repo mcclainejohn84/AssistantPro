@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { Plugin } from '../http/enrutador';
 import { z } from 'zod';
 import {
   CanjearSchema,
@@ -54,7 +54,7 @@ interface OpcionesAcceso {
 
 /** Rutas públicas para iniciar sesión. Tienen límites de peticiones estrictos. */
 export const rutasAccesoPublicas =
-  ({ db, modo, entradas, acceso, limite }: OpcionesAcceso): FastifyPluginAsync =>
+  ({ db, modo, entradas, acceso, limite }: OpcionesAcceso): Plugin =>
   async (app) => {
     app.get(
       '/auth/configuracion',
@@ -122,7 +122,7 @@ export const rutasAccesoPublicas =
 
 /** Rutas de la sesión abierta: quién soy, cerrar sesión y mis equipos. */
 export const rutasAccesoPrivadas =
-  ({ db, almacen }: { db: BaseDeDatos; almacen: AlmacenGoogle | null }): FastifyPluginAsync =>
+  ({ db, almacen }: { db: BaseDeDatos; almacen: AlmacenGoogle | null }): Plugin =>
   async (app) => {
     app.get('/auth/yo', async (peticion): Promise<Yo> => {
       const contexto = contextoDe(peticion);

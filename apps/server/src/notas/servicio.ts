@@ -1,9 +1,10 @@
-import { and, arrayContains, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, or, sql, type SQL } from 'drizzle-orm';
 import { PUNTOS, type Nota, type NotaCrear, type NotaEditar, type NotasConsulta } from '@asistente/shared';
 import type { BaseDeDatos } from '../db/conexion';
 import { notas } from '../db/schema';
 import { otorgarPuntos } from '../progreso/puntos';
 import { camposComunes, deUsuario, tablaSincronizada, type Contexto } from '../sincronizado';
+import { transaccion } from '../db/conexion';
 
 export type { Contexto };
 
@@ -31,14 +32,15 @@ export async function listarNotas(db: BaseDeDatos, contexto: Contexto, consulta:
 
   if (consulta.q) {
     const patron = `%${escaparLike(consulta.q)}%`;
+    // LIKE de SQLite no distingue mayúsculas (en letras sin tilde); las etiquetas van en JSON.
     const busqueda = or(
-      ilike(notas.texto, patron),
-      ilike(sql`array_to_string(${notas.etiquetas}, ' ')`, patron),
+      sql`lower(${notas.texto}) like lower(${patron}) escape '\\'`,
+      sql`lower(${notas.etiquetas}) like lower(${patron}) escape '\\'`,
     );
     if (busqueda) condiciones.push(busqueda);
   }
   if (consulta.etiqueta) {
-    condiciones.push(arrayContains(notas.etiquetas, [consulta.etiqueta]));
+    condiciones.push(sql`exists (select 1 from json_each(${notas.etiquetas}) where value = ${consulta.etiqueta})`);
   }
 
   const filas = await db
@@ -60,7 +62,7 @@ export async function crearNota(
   contexto: Contexto,
   opciones: { capturaId?: string; creadoEn?: Date } = {},
 ): Promise<Nota> {
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     const fila = await tabla.crear(
       tx,
       {
@@ -84,7 +86,7 @@ export async function crearNota(
 }
 
 export async function editarNota(db: BaseDeDatos, id: string, datos: NotaEditar, contexto: Contexto): Promise<Nota> {
-  return db.transaction(async (tx) =>
+  return transaccion(db, async (tx) =>
     aNota(
       await tabla.actualizar(
         tx,
@@ -102,7 +104,7 @@ export async function editarNota(db: BaseDeDatos, id: string, datos: NotaEditar,
 
 /** Borrado lógico: la nota sigue en la base de datos para que el borrado se sincronice. */
 export async function borrarNota(db: BaseDeDatos, id: string, version: number | undefined, contexto: Contexto): Promise<void> {
-  await db.transaction((tx) => tabla.borrar(tx, id, version, contexto));
+  await transaccion(db, (tx) => tabla.borrar(tx, id, version, contexto));
 }
 
 export async function contarNotas(db: BaseDeDatos, contexto: Contexto): Promise<number> {

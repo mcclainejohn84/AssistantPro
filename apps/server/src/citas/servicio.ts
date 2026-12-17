@@ -15,6 +15,7 @@ import { ErrorApi } from '../errores';
 import { calendarioConectado } from '../google/calendario';
 import { otorgarPuntos, recompensaDesde, retirarPuntos, xpTotal } from '../progreso/puntos';
 import { camposComunes, deUsuario, tablaSincronizada, type Contexto } from '../sincronizado';
+import { transaccion } from '../db/conexion';
 
 const tabla = tablaSincronizada(citas, 'citas', 'El evento');
 
@@ -82,7 +83,7 @@ export async function crearCita(
   contexto: Contexto,
   capturaId?: string,
 ): Promise<{ cita: Cita; recompensa: Recompensa }> {
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     const xpAntes = await xpTotal(tx, contexto);
     const fila = await tabla.crear(
       tx,
@@ -114,7 +115,7 @@ export async function crearCita(
 
 export async function editarCita(db: BaseDeDatos, id: string, datos: CitaEditar, contexto: Contexto) {
   const { version, inicio, fin, ...resto } = datos;
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     const actual = await tabla.obtener(tx, id, contexto);
     const nuevoInicio = inicio ? new Date(inicio) : actual.inicio;
     const nuevoFin = fin ? new Date(fin) : actual.fin;
@@ -135,7 +136,7 @@ export async function editarCita(db: BaseDeDatos, id: string, datos: CitaEditar,
 
 /** Borrar un evento retira los puntos que dio al crearlo (y lo borra también en Google Calendar). */
 export async function borrarCita(db: BaseDeDatos, id: string, version: number | undefined, contexto: Contexto) {
-  await db.transaction(async (tx) => {
+  await transaccion(db, async (tx) => {
     await tabla.borrar(tx, id, version, contexto);
     await marcarParaGoogle(tx, contexto, id);
     await retirarPuntos(tx, contexto, id, ['cita']);

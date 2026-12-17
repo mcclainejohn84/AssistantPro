@@ -2,6 +2,37 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.4.0] - 2026-12-17
+
+El servidor, en la nube: Cloudflare Workers con la base de datos D1, en el plan gratuito.
+
+### Añadido
+- **Servidor en Cloudflare.** El mismo servidor funciona en Cloudflare Workers (con la base de datos D1) y en el Mac. En la nube siempre se entra con Google y solo con invitación.
+- **`pnpm nube:configurar`**: lo pone todo en marcha desde el Mac.
+  - Entra en Cloudflare, crea las tablas y sube el servidor.
+  - Guarda los secretos sin enseñarlos.
+  - Copia tus datos del Mac a la nube, una sola vez.
+  - Hace que la app use la nube.
+- **`pnpm app`**: abre solo la app, contra el servidor en la nube.
+- **Cron cada 5 minutos** en la nube: sincroniza Google Calendar y renueva las noticias.
+- Si la nube no tiene todos sus secretos, responde con un error 503 que dice cuáles faltan (solo los nombres).
+- 4 pruebas nuevas; se quitan 3 de las migraciones de Postgres (220 en total):
+  - el paso de los datos de la 0.3.x (Postgres) a SQLite;
+  - las noticias con presupuesto y cron;
+  - el inicio de sesión repartido entre dos copias del servidor.
+
+### Cambiado
+- **Base de datos:** SQLite en vez de Postgres. En la nube es D1; en el Mac y en las pruebas, un archivo SQLite (`.datos-dev/asistente.db`).
+- **Tus datos se pasan solos:** la primera vez que arranca la 0.4.0 en el Mac, los datos de la 0.3.x se copian a la base nueva. La antigua se queda como copia de seguridad.
+- **Servidor sobre Hono** en lugar de Fastify, para que funcione igual en Node y en Workers. La API no cambia.
+- **Noticias guardadas en la base de datos:** cada búsqueda de un tema se guarda ya filtrada.
+  - En la nube, cada petición hace como mucho una búsqueda nueva y el cron renueva las demás, para no pasar del límite de CPU del plan gratuito.
+  - En el Mac se buscan todas al momento, como antes.
+- **Inicios de sesión con Google a medias en la base de datos** (antes, en memoria). Así funcionan aunque cada paso llegue a una copia distinta del servidor.
+
+### Eliminado
+- Postgres, PGlite como base de datos principal y Neon (`DATABASE_URL`). PGlite solo se usa para leer los datos de la 0.3.x.
+
 ## [0.3.12] - 2026-12-13
 
 Tareas sin fecha y recordatorios.

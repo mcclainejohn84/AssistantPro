@@ -1,6 +1,6 @@
 import { and, eq, gte, isNotNull, sql } from 'drizzle-orm';
 import { fechaLocal, instanteLocal, sumarDias, type EstadoCalendarioGoogle } from '@asistente/shared';
-import type { FastifyBaseLogger } from 'fastify';
+import type { Registro } from '../http/enrutador';
 import { registrarCambio } from '../cambios/registro';
 import type { Cifrador } from '../cifrado';
 import type { BaseDeDatos, Transaccion } from '../db/conexion';
@@ -18,6 +18,7 @@ import {
   type ProveedorGoogle,
   type TokensGoogle,
 } from './proveedor';
+import { transaccion } from '../db/conexion';
 
 const tablaCitas = tablaSincronizada(citas, 'citas', 'El evento');
 
@@ -243,6 +244,10 @@ export interface Sincronizador {
   sincronizar(usuarioId: string, opciones?: { festivos?: boolean }): Promise<void>;
   /** Sincroniza en unos segundos (agrupa varios cambios seguidos). */
   programar(usuarioId: string): void;
+  /** Sincroniza todas las cuentas conectadas (cada pocos minutos: en Node con un temporizador, en la nube con el cron). */
+  sincronizarTodas(): Promise<void>;
+  /** Se resuelve cuando terminan las sincronizaciones programadas o en curso (en Workers, para `waitUntil`). */
+  pendiente(): Promise<void>;
   iniciar(intervaloMs?: number): void;
   detener(): void;
 }
@@ -256,13 +261,13 @@ export function crearSincronizador({
   db: BaseDeDatos;
   proveedor: ProveedorGoogle;
   almacen: AlmacenGoogle;
-  log?: FastifyBaseLogger;
+  log?: Registro;
 }): Sincronizador {
   const enCurso = new Map<string, Promise<void>>();
   /** Último intento de traer los festivos de cada usuario (para no insistir si Google falla). */
   const intentosFestivos = new Map<string, number>();
-  const programados = new Map<string, NodeJS.Timeout>();
-  let periodico: NodeJS.Timeout | null = null;
+  const programados = new Map<string, ReturnType<typeof setTimeout>>();
+  let periodico: ReturnType<typeof setInterval> | null = null;
 
   async function enviarPendientes(usuarioId: string, token: string) {
     const contexto: Contexto = { usuarioId, dispositivoId: null };
@@ -299,7 +304,7 @@ export function crearSincronizador({
         googleEtag = creado.etag ?? null;
       }
       // Solo se da por enviado si nadie lo ha vuelto a cambiar mientras tanto (misma versión).
-      await db.transaction(async (tx) => {
+      await transaccion(db, async (tx) => {
         const idNuevo = googleEventoId !== cita.googleEventoId;
         const [fila] = await tx
           .update(citas)
@@ -308,7 +313,7 @@ export function crearSincronizador({
             googleEventoId,
             googleEtag,
             // El id de Google forma parte del evento que ven los demás equipos: si cambia, sube la versión.
-            ...(idNuevo && { version: sql`${citas.version} + 1`, modificadoEn: sql`now()` }),
+            ...(idNuevo && { version: sql`${citas.version} + 1`, modificadoEn: new Date() }),
           })
           .where(and(eq(citas.id, cita.id), eq(citas.usuarioId, usuarioId), eq(citas.version, cita.version)))
           .returning({ id: citas.id, version: citas.version });
@@ -328,7 +333,7 @@ export function crearSincronizador({
 
     if (evento.status === 'cancelled') {
       if (local && !local.borrado && !local.googlePendiente) {
-        await db.transaction((tx) => tablaCitas.borrar(tx, local.id, undefined, contexto));
+        await transaccion(db, (tx) => tablaCitas.borrar(tx, local.id, undefined, contexto));
       }
       return;
     }
@@ -342,7 +347,7 @@ export function crearSincronizador({
       if (datos.fin < limiteAtras || datos.inicio > limiteAdelante) return;
       const categoria = 'personal' as const;
       const color = colorDesdeGoogle(evento.colorId, { color: null, categoria });
-      await db.transaction((tx) =>
+      await transaccion(db, (tx) =>
         tablaCitas.crear(tx, { ...datos, color, googleEventoId: evento.id, googleEtag: evento.etag ?? null, categoria }, contexto),
       );
       return;
@@ -352,7 +357,7 @@ export function crearSincronizador({
     if (local.googleEtag && local.googleEtag === evento.etag) return;
     // El icono y la categoría solo existen en la app: no se tocan. El color, solo si en Google cambió.
     const color = colorDesdeGoogle(evento.colorId, local);
-    await db.transaction((tx) =>
+    await transaccion(db, (tx) =>
       tablaCitas.actualizar(tx, local.id, undefined, { ...datos, color, googleEtag: evento.etag ?? null }, contexto),
     );
   }
@@ -402,7 +407,7 @@ export function crearSincronizador({
       const desaparecidos = locales.filter((cita) => !vistos.has(cita.googleEventoId!));
       const contexto: Contexto = { usuarioId, dispositivoId: null };
       for (const cita of desaparecidos) {
-        await db.transaction((tx) => tablaCitas.borrar(tx, cita.id, undefined, contexto));
+        await transaccion(db, (tx) => tablaCitas.borrar(tx, cita.id, undefined, contexto));
       }
     }
 
@@ -521,24 +526,33 @@ export function crearSincronizador({
       );
     },
 
+    async sincronizarTodas() {
+      const cuentas = await db
+        .select({ usuarioId: cuentasGoogle.usuarioId })
+        .from(cuentasGoogle)
+        .innerJoin(usuarios, eq(usuarios.id, cuentasGoogle.usuarioId))
+        .where(
+          and(
+            isNotNull(cuentasGoogle.refreshTokenCifrado),
+            eq(cuentasGoogle.necesitaReconectar, false),
+            eq(usuarios.activo, true),
+          ),
+        );
+      for (const { usuarioId } of cuentas) await sincronizador.sincronizar(usuarioId).catch(() => undefined);
+    },
+
+    async pendiente() {
+      while (programados.size > 0 || enCurso.size > 0) {
+        if (enCurso.size > 0) await Promise.allSettled([...enCurso.values()]);
+        else await new Promise((resolver) => setTimeout(resolver, 250));
+      }
+    },
+
     iniciar(intervaloMs = 5 * 60_000) {
       if (periodico) return;
-      const vuelta = async () => {
-        const cuentas = await db
-          .select({ usuarioId: cuentasGoogle.usuarioId })
-          .from(cuentasGoogle)
-          .innerJoin(usuarios, eq(usuarios.id, cuentasGoogle.usuarioId))
-          .where(
-            and(
-              isNotNull(cuentasGoogle.refreshTokenCifrado),
-              eq(cuentasGoogle.necesitaReconectar, false),
-              eq(usuarios.activo, true),
-            ),
-          );
-        for (const { usuarioId } of cuentas) await sincronizador.sincronizar(usuarioId).catch(() => undefined);
-      };
+      const vuelta = () => sincronizador.sincronizarTodas();
       periodico = setInterval(() => void vuelta().catch(() => undefined), intervaloMs);
-      periodico.unref();
+      periodico.unref?.();
       void vuelta().catch(() => undefined);
     },
 

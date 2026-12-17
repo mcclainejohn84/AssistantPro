@@ -23,7 +23,9 @@ const sinConexion = {
   datos: {
     error: {
       codigo: 'sin_conexion',
-      mensaje: `No se puede conectar con el servidor en ${servidor}. ¿Está arrancado (pnpm dev)?`,
+      mensaje: servidor.startsWith('https://')
+        ? `No se puede conectar con el servidor en ${servidor}. Revisa tu conexión a internet.`
+        : `No se puede conectar con el servidor en ${servidor}. ¿Está arrancado (pnpm dev)?`,
     },
   },
 };

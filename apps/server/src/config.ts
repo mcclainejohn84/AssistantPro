@@ -28,9 +28,10 @@ export interface Config {
   hostsPermitidos: string[];
   /** Clave de cifrado de los tokens de Google (base64, 32 bytes). En desarrollo puede faltar. */
   claveCifrado: string | null;
-  /** Cadena de conexión de Postgres (Neon). Si falta, se usa PGlite en `datosDir`. */
-  databaseUrl: string | undefined;
+  /** Carpeta de los datos locales: la base de datos SQLite y la clave de cifrado de desarrollo. */
   datosDir: string;
+  /** Archivo SQLite de la base de datos local. */
+  archivoBaseDeDatos: string;
   migracionesDir: string;
   /** Cargar los datos de demostración en el primer arranque (DATOS_DEMO=no para desactivarlo). */
   datosDemo: boolean;
@@ -124,6 +125,7 @@ export function leerConfig(entorno: NodeJS.ProcessEnv = process.env): Config {
     throw new Error('Falta CLAVE_CIFRADO (genera una con: openssl rand -base64 32).');
   }
 
+  const datosDir = path.resolve(leer(entorno, 'DATOS_DIR') ?? '.datos-dev');
   return {
     puerto,
     host,
@@ -134,8 +136,8 @@ export function leerConfig(entorno: NodeJS.ProcessEnv = process.env): Config {
     urlPublica,
     hostsPermitidos: [...new Set(hostsPermitidos)],
     claveCifrado,
-    databaseUrl: leer(entorno, 'DATABASE_URL'),
-    datosDir: path.resolve(leer(entorno, 'DATOS_DIR') ?? '.datos-dev'),
+    datosDir,
+    archivoBaseDeDatos: path.join(datosDir, 'asistente.db'),
     migracionesDir: path.resolve(leer(entorno, 'MIGRACIONES_DIR') ?? 'drizzle'),
     datosDemo: leer(entorno, 'DATOS_DEMO')?.toLowerCase() !== 'no',
     produccion,

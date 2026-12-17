@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { Plugin } from '../http/enrutador';
 import { z } from 'zod';
 import { TareaCompletarSchema, TareaCrearSchema, TareaEditarSchema, TareasConsultaSchema } from '@asistente/shared';
 import { contextoDe } from '../auth/peticion';
@@ -18,7 +18,7 @@ const ParametrosId = z.object({ id: z.uuid('El id debe ser un UUID') });
 const VersionConsulta = z.object({ version: z.coerce.number().int().positive().optional() });
 
 export const rutasTareas =
-  (db: BaseDeDatos): FastifyPluginAsync =>
+  (db: BaseDeDatos): Plugin =>
   async (app) => {
     app.get('/tareas', async (peticion) => {
       const consulta = validar(TareasConsultaSchema, peticion.query);

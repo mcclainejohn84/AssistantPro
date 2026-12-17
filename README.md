@@ -40,7 +40,8 @@ Para cerrar todo, pulsa `Ctrl+C` en la Terminal.
 
 | Comando | Qué arranca |
 | --- | --- |
-| `pnpm dev` | Servidor y app a la vez |
+| `pnpm app` | Solo la app, contra el servidor en la nube (ver [En la nube](#en-la-nube-cloudflare)) |
+| `pnpm dev` | Servidor (en el Mac) y app a la vez |
 | `pnpm dev:servidor` | Solo el servidor |
 | `pnpm dev:app` | Solo la app (el servidor tiene que estar arrancado en otra ventana) |
 
@@ -128,9 +129,35 @@ Cada persona solo ve sus propios datos. Desde **Ajustes → Personas con acceso*
 
 Mientras el servidor esté en tu Mac, los demás solo pueden entrar desde tu Mac. Para que entren desde sus equipos hace falta el servidor en la nube (hito 4).
 
+## En la nube (Cloudflare)
+
+Desde la 0.4.0 el servidor puede vivir en Cloudflare (Workers, con la base de datos D1), en el plan gratuito. Así tus datos están en cualquier equipo y, en la 0.4.1, también en el móvil. Hace falta tener ya configurado [Entrar con Google](#entrar-con-google).
+
+En la carpeta del proyecto en el Mac:
+
+```bash
+pnpm install
+pnpm nube:configurar
+```
+
+El script hace todo, y se puede repetir sin problema:
+
+1. Te pide entrar en Cloudflare (se abre el navegador) si aún no lo has hecho.
+2. Crea o actualiza las tablas en la base de datos de la nube (`assistantpro-db`).
+3. Sube el servidor (`assistantpro`) y averigua su dirección, `https://assistantpro.<tu-subdominio>.workers.dev`.
+4. Guarda en Cloudflare los secretos de `apps/server/.env` y la clave de cifrado del Mac. Los lee de los archivos y se los pasa a Cloudflare directamente: no salen en pantalla, ni en ningún chat, ni en GitHub.
+5. Copia tus datos del Mac a la nube, solo si la nube está vacía. Los del Mac se quedan como copia de seguridad.
+6. Apunta la dirección en `apps/server/.env` (`NUBE_URL=…`), para que la app use la nube.
+
+Al terminar, añade en Google Cloud (APIs y servicios → Credenciales → tu cliente OAuth → URIs de redirección autorizados) la dirección que enseña, terminada en `/auth/google/callback`. Después abre la app con `pnpm app` y entra con Google.
+
+- Para volver al servidor del Mac, borra la línea `NUBE_URL` de `apps/server/.env` y arranca con `pnpm dev`.
+- Para subir una versión nueva del servidor: `pnpm --filter @asistente/server desplegar`.
+- Los secretos se pueden ver (solo sus nombres) y cambiar en el panel de Cloudflare: Workers & Pages → assistantpro → Settings → Variables and Secrets.
+
 ## Configuración
 
-Sin `.env`, el servidor usa una base de datos local (PGlite, un Postgres que corre dentro del propio servidor) en `apps/server/.datos-dev`, el puerto 3050 y solo el modo local. La app lee la misma configuración, así que no hay que tocar nada.
+Sin `.env`, el servidor usa una base de datos local (SQLite) en `apps/server/.datos-dev/asistente.db` (si había una base de datos de la 0.3.x en esa carpeta, la primera vez se copia sola), el puerto 3050 y solo el modo local. La app lee la misma configuración, así que no hay que tocar nada.
 
 Para cambiarla, copia `apps/server/.env.example` como `apps/server/.env`:
 
@@ -142,7 +169,7 @@ Para cambiarla, copia `apps/server/.env.example` como `apps/server/.env`:
 | `URL_PUBLICA` | Dirección del servidor para la vuelta de Google (en el Mac no hace falta) |
 | `CLAVE_CIFRADO` | Clave para cifrar los tokens de Google; en el Mac se crea sola, en la nube es obligatoria |
 | `PUERTO` | Puerto del servidor (3050 por defecto) |
-| `DATABASE_URL` | Base de datos de Neon; si falta, se usa la local |
+| `NUBE_URL` | Dirección del servidor en Cloudflare: la app la usa en lugar del servidor del Mac (la pone `pnpm nube:configurar`) |
 | `DATOS_DEMO` | `no` para no cargar los datos de ejemplo de la demo en el primer arranque |
 
 ## La API
@@ -188,7 +215,7 @@ Si envías `version` al editar o borrar y el registro ha cambiado entretanto, el
 ## Pruebas y comprobaciones
 
 ```bash
-pnpm test        # comprueba la versión, que no hay secretos en Git, y pasa las pruebas (con una base de datos en memoria)
+pnpm test        # comprueba la versión, que no hay secretos en Git, y pasa las pruebas (con una base de datos SQLite temporal)
 pnpm typecheck   # comprobación de tipos
 pnpm build       # compila el servidor (apps/server/dist) y la app (apps/desktop/out)
 
@@ -202,7 +229,10 @@ pnpm version:nueva 0.3.0   # cambia la versión de todos los paquetes
 | `Cannot find package '…'` | Faltan dependencias: ejecuta `pnpm install` (desde la 0.3.1, `pnpm dev` lo hace solo) |
 | `zsh: command not found: pnpm` justo después de instalarlo | Ejecuta `source ~/.zshrc` o abre otra ventana de Terminal |
 | "El puerto 3050 ya está en uso" | El servidor ya está arrancado en otra ventana, o ese puerto lo usa otro programa. Ciérralo o pon `PUERTO=3051` en `apps/server/.env` |
-| La app dice que no se puede conectar con el servidor | Arranca con `pnpm dev`, o abre otra Terminal con `pnpm dev:servidor` |
+| La app dice que no se puede conectar con el servidor | Con el servidor en la nube (`https://…`), mira tu conexión. Con el del Mac, arranca con `pnpm dev`, o abre otra Terminal con `pnpm dev:servidor` |
+| Tras pasar a la nube, Google dice `redirect_uri_mismatch` | Falta añadir `https://assistantpro.<tu-subdominio>.workers.dev/auth/google/callback` en las URIs de redirección del cliente OAuth (la dirección exacta la enseña `pnpm nube:configurar`) |
+| La nube responde `configuracion` (error 503) | Faltan secretos en Cloudflare. Vuelve a ejecutar `pnpm nube:configurar` |
+| En la nube, algunas noticias tardan en salir | Normal en el plan gratuito: se buscan pocas cada vez y el resto se completa en unos minutos |
 | `Electron uninstall` o "No se ha podido descargar Electron" | Falta el programa de Electron. Comprueba la conexión a internet y vuelve a ejecutar `pnpm dev`: se descarga solo |
 | Las noticias dicen "titulares de ejemplo" | No hay conexión con Bing ni con Google Noticias. Comprueba internet y pulsa el botón de recargar |
 | Las noticias salen sin foto | Bing no ha respondido y han salido de Google Noticias, que no trae foto. Vuelve a cargar en un rato |
@@ -236,6 +266,11 @@ asistente/
 │   │   ├── src/cuentas/   usuarios, invitaciones y acceso
 │   │   ├── src/<módulo>/  notas, tareas, citas, hábitos, intereses, noticias, progreso, captura, ajustes
 │   │   ├── src/demo/      datos de ejemplo
+│   │   ├── src/http/      capa HTTP sobre Hono (rutas, límites, errores)
+│   │   ├── src/herramientas/ pasar los datos a la nube y configurarla
+│   │   ├── src/main.ts    arranque en el Mac (Node)
+│   │   ├── src/worker.ts  arranque en Cloudflare Workers (con el cron)
+│   │   ├── wrangler.toml  configuración de Cloudflare (sin secretos)
 │   │   ├── drizzle/       migraciones SQL generadas
 │   │   └── test/          pruebas automáticas
 │   └── desktop/           app de escritorio (Electron + React + Tailwind)

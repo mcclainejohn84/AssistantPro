@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { Plugin } from '../http/enrutador';
 import { z } from 'zod';
 import { InvitarSchema, UsuarioAdminEditarSchema } from '@asistente/shared';
 import { exigirAdmin } from '../auth/peticion';
@@ -12,7 +12,7 @@ const ParametrosId = z.object({ id: z.uuid('El id debe ser un UUID') });
 
 /** Invitaciones y acceso de los usuarios. Solo administradores. */
 export const rutasAdministracion =
-  (db: BaseDeDatos, limite: Limite, almacen: AlmacenGoogle | null): FastifyPluginAsync =>
+  (db: BaseDeDatos, limite: Limite, almacen: AlmacenGoogle | null): Plugin =>
   async (app) => {
     app.addHook('preHandler', exigirAdmin);
 

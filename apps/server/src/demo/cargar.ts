@@ -35,6 +35,7 @@ import {
 import { idDeFestivo } from '../festivos/servicio';
 import { INTERESES_INICIALES } from '../intereses/iniciales';
 import type { Contexto } from '../sincronizado';
+import { transaccion } from '../db/conexion';
 
 /** Generador pseudoaleatorio con semilla: los datos de demostración salen siempre iguales. */
 function aleatorio(semilla: number) {
@@ -272,7 +273,7 @@ export async function cargarDemoSiHaceFalta(db: BaseDeDatos, contexto: Contexto,
 
 /** Borra todos los datos del usuario (y solo los suyos) y vuelve a cargar los de demostración. */
 export async function restablecerDemo(db: BaseDeDatos, contexto: Contexto, ahora = new Date()): Promise<void> {
-  await db.transaction(async (tx) => {
+  await transaccion(db, async (tx) => {
     const delUsuario = contexto.usuarioId;
     // En orden, para respetar las referencias entre tablas.
     await tx.delete(cambios).where(eq(cambios.usuarioId, delUsuario));
@@ -299,7 +300,7 @@ export async function cargarDemo(db: BaseDeDatos, contexto: Contexto, ahora = ne
   const azar = aleatorio(20261126);
   const minutos = () => Math.floor(azar() * 50);
 
-  await db.transaction(async (tx) => {
+  await transaccion(db, async (tx) => {
     // Temas de noticias
     for (const [orden, interes] of INTERESES_INICIALES.entries()) {
       const [fila] = await tx.insert(intereses).values({ ...interes, orden, usuarioId }).returning({ id: intereses.id });

@@ -21,7 +21,7 @@ export async function guardarAjuste(
   await db
     .insert(ajustes)
     .values({ usuarioId: contexto.usuarioId, clave, valor })
-    .onConflictDoUpdate({ target: [ajustes.usuarioId, ajustes.clave], set: { valor, modificadoEn: sql`now()` } });
+    .onConflictDoUpdate({ target: [ajustes.usuarioId, ajustes.clave], set: { valor, modificadoEn: new Date() } });
 }
 
 /** Tus idiomas para las noticias (si nunca los elegiste, español e inglés). */

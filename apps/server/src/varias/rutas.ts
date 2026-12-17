@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { Plugin } from '../http/enrutador';
 import { AjustesEditarSchema, CapturaSchema, RestablecerDemoSchema } from '@asistente/shared';
 import { editarAjustes, obtenerAjustes } from '../ajustes/servicio';
 import { contextoDe } from '../auth/peticion';
@@ -15,7 +15,7 @@ import { validar } from '../validar';
 
 /** Captura rápida, ajustes y datos de demostración. */
 export const rutasVarias =
-  (db: BaseDeDatos, limite: Limite, sincronizador?: Sincronizador, traducir?: Traducir): FastifyPluginAsync =>
+  (db: BaseDeDatos, limite: Limite, sincronizador?: Sincronizador, traducir?: Traducir): Plugin =>
   async (app) => {
     app.post('/captura', async (peticion, respuesta) => {
       const { texto } = validar(CapturaSchema, peticion.body);

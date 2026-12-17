@@ -1,0 +1,23 @@
+# Servidor de AssistantPro en Cloudflare Workers (ver README, «En la nube»).
+# Aquí no va ningún secreto: GOOGLE_CLIENT_SECRET, CLAVE_CIFRADO y el resto de variables se ponen en
+# el panel de Cloudflare (Workers & Pages → assistantpro → Settings → Variables and Secrets).
+name = "assistantpro"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+# Conserva las variables puestas en el panel al desplegar desde GitHub.
+keep_vars = true
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "assistantpro-db"
+database_id = "d3250dd0-ba72-4cad-a8dd-4f50a32878e9"
+migrations_dir = "drizzle"
+
+# Sincroniza Google Calendar cada 5 minutos.
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true

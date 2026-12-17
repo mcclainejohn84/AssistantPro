@@ -6,6 +6,8 @@ import { intereses } from '../db/schema';
 import { ErrorApi } from '../errores';
 import { completarConsultas, type Traducir } from '../noticias/traductor';
 import { camposComunes, deUsuario, tablaSincronizada, type Contexto } from '../sincronizado';
+import { transaccion } from '../db/conexion';
+import { enSegundoPlano } from '../segundo-plano';
 
 const tabla = tablaSincronizada(intereses, 'intereses', 'El tema');
 
@@ -57,7 +59,7 @@ export async function crearInteres(db: BaseDeDatos, datos: DatosTema, contexto: 
   // La traducción va fuera de la transacción: puede tardar unos segundos.
   const idiomas = await leerIdiomasNoticias(db, contexto);
   const { consultas } = await completarConsultas(traducir, datos.nombre, datos.consultas ?? {}, idiomas);
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     const existentes = await tx
       .select({ orden: intereses.orden, color: intereses.color })
       .from(intereses)
@@ -89,11 +91,11 @@ export async function editarInteres(db: BaseDeDatos, id: string, datos: InteresE
     const idiomas = await leerIdiomasNoticias(db, contexto);
     cambios.consultas = (await completarConsultas(traducir, cambios.nombre, {}, idiomas)).consultas;
   }
-  return db.transaction(async (tx) => aInteres(await tabla.actualizar(tx, id, version, cambios, contexto)));
+  return transaccion(db, async (tx) => aInteres(await tabla.actualizar(tx, id, version, cambios, contexto)));
 }
 
 export async function borrarInteres(db: BaseDeDatos, id: string, version: number | undefined, contexto: Contexto) {
-  await db.transaction((tx) => tabla.borrar(tx, id, version, contexto));
+  await transaccion(db, (tx) => tabla.borrar(tx, id, version, contexto));
 }
 
 /**
@@ -111,7 +113,7 @@ export async function completarTraducciones(db: BaseDeDatos, contexto: Contexto,
     const nuevas = Object.keys(consultas).length > Object.keys(tema.consultas).length;
     if (!nuevas) continue;
     try {
-      await db.transaction(async (tx) => {
+      await transaccion(db, async (tx) => {
         const actual = await tabla.obtener(tx, tema.id, contexto);
         // Lo que haya ahora (quizá editado mientras se traducía) manda sobre la traducción.
         await tabla.actualizar(tx, tema.id, undefined, { consultas: { ...consultas, ...actual.consultas } }, contexto);
@@ -130,9 +132,11 @@ const enCurso = new Set<string>();
 export function programarTraducciones(db: BaseDeDatos, contexto: Contexto, traducir: Traducir): void {
   if (enCurso.has(contexto.usuarioId)) return;
   enCurso.add(contexto.usuarioId);
-  void completarTraducciones(db, { usuarioId: contexto.usuarioId, dispositivoId: null }, traducir)
-    .catch(() => 0)
-    .finally(() => enCurso.delete(contexto.usuarioId));
+  enSegundoPlano(
+    completarTraducciones(db, { usuarioId: contexto.usuarioId, dispositivoId: null }, traducir).finally(() =>
+      enCurso.delete(contexto.usuarioId),
+    ),
+  );
 }
 
 /** ¿A algún tema le falta la búsqueda en alguno de estos idiomas? */

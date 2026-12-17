@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { Plugin } from '../http/enrutador';
 import { z } from 'zod';
 import { InteresCrearSchema, InteresEditarSchema } from '@asistente/shared';
 import { contextoDe } from '../auth/peticion';
@@ -13,7 +13,7 @@ const VersionConsulta = z.object({ version: z.coerce.number().int().positive().o
 
 /** Temas de noticias que interesan al usuario. Crear o renombrar uno lo traduce a sus idiomas. */
 export const rutasIntereses =
-  (db: BaseDeDatos, traducir: Traducir, limite: Limite): FastifyPluginAsync =>
+  (db: BaseDeDatos, traducir: Traducir, limite: Limite): Plugin =>
   async (app) => {
     app.get('/intereses', async (peticion) => ({ intereses: await listarIntereses(db, contextoDe(peticion)) }));
 

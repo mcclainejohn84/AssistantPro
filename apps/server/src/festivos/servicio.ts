@@ -6,6 +6,7 @@ import { festivos } from '../db/schema';
 import { ErrorApi } from '../errores';
 import type { EventoGoogle } from '../google/proveedor';
 import { deUsuario, type Contexto } from '../sincronizado';
+import { transaccion } from '../db/conexion';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const LARGO_NOMBRE = 200;
@@ -56,7 +57,7 @@ export async function calendariosDeFestivos(db: BaseDeDatos, usuarioId: string):
 
 /** Cambia todos los festivos del usuario por estos (se traen enteros cada vez). */
 export async function reemplazarFestivos(db: BaseDeDatos, usuarioId: string, filas: Omit<FilaFestivo, 'usuarioId'>[]) {
-  await db.transaction(async (tx) => {
+  await transaccion(db, async (tx) => {
     await tx.delete(festivos).where(eq(festivos.usuarioId, usuarioId));
     const unicas = [...new Map(filas.map((fila) => [fila.id, fila])).values()].slice(0, MAX_FESTIVOS);
     for (let i = 0; i < unicas.length; i += 200) {

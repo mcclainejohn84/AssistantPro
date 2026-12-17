@@ -150,7 +150,7 @@ export async function validarSesion(db: BaseDeDatos, token: string, ahora = new 
       .set({
         ultimoAcceso: ahora,
         caducaEn: caducidad(ahora),
-        recordatorioCaduca: sql`case when ${dispositivos.recordatorioHash} is null then null else ${caducidad(ahora).toISOString()}::timestamptz end`,
+        recordatorioCaduca: sql`case when ${dispositivos.recordatorioHash} is null then null else ${caducidad(ahora).getTime()} end`,
       })
       .where(eq(dispositivos.id, fila.dispositivoId));
     await db.update(usuarios).set({ ultimoAcceso: ahora }).where(eq(usuarios.id, fila.usuarioId));

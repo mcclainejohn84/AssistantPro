@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, ilike, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import {
   desdeFechaLocal,
   diaSemanaIso,
@@ -18,6 +18,7 @@ import { tareas } from '../db/schema';
 import { ErrorApi } from '../errores';
 import { otorgarPuntos, recompensaDesde, retirarPuntos, xpTotal } from '../progreso/puntos';
 import { camposComunes, deUsuario, tablaSincronizada, type Contexto } from '../sincronizado';
+import { transaccion } from '../db/conexion';
 
 const tabla = tablaSincronizada(tareas, 'tareas', 'La tarea');
 
@@ -47,7 +48,7 @@ function recordatorioTocaHoy(hoy: string): SQL {
     isNotNull(tareas.recordatorio),
     or(
       sql`${tareas.recordatorio}->>'frecuencia' = 'diario'`,
-      sql`(${tareas.recordatorio}->>'dia')::int = ${diaSemanaIso(hoy)}`,
+      sql`cast(${tareas.recordatorio}->>'dia' as integer) = ${diaSemanaIso(hoy)}`,
     ),
   )!;
 }
@@ -93,7 +94,10 @@ export async function listarTareas(
       break;
   }
   if (consulta.lista) condiciones.push(eq(tareas.lista, consulta.lista));
-  if (consulta.q) condiciones.push(ilike(tareas.titulo, `%${consulta.q.replace(/[\\%_]/g, '\\$&')}%`));
+  if (consulta.q) {
+    const patron = `%${consulta.q.replace(/[\\%_]/g, '\\$&')}%`;
+    condiciones.push(sql`lower(${tareas.titulo}) like lower(${patron}) escape '\\'`);
+  }
 
   const orden =
     consulta.vista === 'completadas'
@@ -152,7 +156,7 @@ export async function resumenDeHoy(db: BaseDeDatos, contexto: Contexto, ahora = 
 
 export async function crearTarea(db: BaseDeDatos, datos: TareaCrear, contexto: Contexto, capturaId?: string) {
   if (datos.fechaLimite && datos.recordatorio) throw new ErrorApi(400, 'datos_no_validos', SOLO_SIN_FECHA);
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     const fila = await tabla.crear(
       tx,
       {
@@ -173,7 +177,7 @@ export async function crearTarea(db: BaseDeDatos, datos: TareaCrear, contexto: C
 
 export async function editarTarea(db: BaseDeDatos, id: string, datos: TareaEditar, contexto: Contexto) {
   const { version, recordatorio, ...cambios } = datos;
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     const actual = await tabla.obtener(tx, id, contexto);
     const fechaFinal = cambios.fechaLimite !== undefined ? cambios.fechaLimite : actual.fechaLimite;
     if (fechaFinal && recordatorio) throw new ErrorApi(400, 'datos_no_validos', SOLO_SIN_FECHA);
@@ -189,7 +193,7 @@ export async function editarTarea(db: BaseDeDatos, id: string, datos: TareaEdita
 }
 
 export async function borrarTarea(db: BaseDeDatos, id: string, version: number | undefined, contexto: Contexto) {
-  await db.transaction((tx) => tabla.borrar(tx, id, version, contexto));
+  await transaccion(db, (tx) => tabla.borrar(tx, id, version, contexto));
 }
 
 /** Marca o desmarca una tarea. Completarla da puntos; desmarcarla los retira. */
@@ -199,7 +203,7 @@ export async function completarTarea(
   completada: boolean,
   contexto: Contexto,
 ): Promise<{ tarea: Tarea; recompensa: Recompensa }> {
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     const actual = await tabla.obtener(tx, id, contexto);
     const xpAntes = await xpTotal(tx, contexto);
     if (actual.completada === completada) {

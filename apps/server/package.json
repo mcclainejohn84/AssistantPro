@@ -1,6 +1,6 @@
 {
   "name": "@asistente/server",
-  "version": "0.3.12",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,27 +9,31 @@
     "start": "node dist/main.js",
     "db:generar": "drizzle-kit generate",
     "test": "vitest run",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "desplegar": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "nube:local": "wrangler dev",
+    "nube:configurar": "tsx src/herramientas/configurar-nube.ts",
+    "nube:exportar": "tsx src/herramientas/exportar-a-nube.ts"
   },
   "dependencies": {
     "@asistente/shared": "workspace:*",
     "@electric-sql/pglite": "^0.6.0",
-    "@fastify/rate-limit": "^11.3.0",
+    "@hono/node-server": "^2.1.13",
+    "@libsql/client": "^0.18.0",
     "drizzle-orm": "^0.45.4",
     "fast-xml-parser": "^5.12.1",
-    "fastify": "^5.12.8",
+    "hono": "^5.0.3",
     "jose": "^6.2.18",
-    "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261216.1",
     "@types/node": "^24.0.0",
-    "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
-    "pino-pretty": "^13.2.0",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
   }
 }

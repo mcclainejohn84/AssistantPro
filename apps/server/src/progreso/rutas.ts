@@ -1,11 +1,11 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { Plugin } from '../http/enrutador';
 import { contextoDe } from '../auth/peticion';
 import type { BaseDeDatos } from '../db/conexion';
 import { obtenerProgreso } from './servicio';
 
 /** Nivel, puntos, rachas y logros (gamificación). */
 export const rutasProgreso =
-  (db: BaseDeDatos): FastifyPluginAsync =>
+  (db: BaseDeDatos): Plugin =>
   async (app) => {
     app.get('/progreso', async (peticion) => obtenerProgreso(db, contextoDe(peticion)));
   };

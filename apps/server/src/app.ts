@@ -1,5 +1,4 @@
-import rateLimit from '@fastify/rate-limit';
-import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import type { Context } from 'hono';
 import type { ModoAcceso } from '@asistente/shared';
 import paquete from '../package.json' with { type: 'json' };
 import { exigirSesion } from './auth/peticion';
@@ -17,12 +16,15 @@ import { crearAlmacenGoogle, crearSincronizador, type AlmacenGoogle, type Sincro
 import type { ProveedorGoogle } from './google/proveedor';
 import { rutasCalendarioGoogle } from './google/rutas';
 import { rutasHabitos } from './habitos/rutas';
+import { Servidor, type Registro } from './http/enrutador';
 import { rutaInicio } from './inicio';
 import { rutasIntereses } from './intereses/rutas';
 import { crearLimite } from './limites';
 import { rutasNotas } from './notas/rutas';
 import { rutasNoticias } from './noticias/rutas';
-import { crearServicioNoticias, type ServicioNoticias } from './noticias/servicio';
+import { crearAlmacenBusquedas } from './noticias/almacen';
+import { crearServicioNoticias, type OpcionesNoticias, type ServicioNoticias } from './noticias/servicio';
+import { leerIdiomasNoticias } from './ajustes/servicio';
 import { crearTraductor, type Traducir } from './noticias/traductor';
 import { rutasProgreso } from './progreso/rutas';
 import { rutasTareas } from './tareas/rutas';
@@ -54,18 +56,35 @@ export interface OpcionesApp {
   multiplicadorLimites?: number;
   /** Sincronizar Google Calendar cada pocos minutos (no en las pruebas). */
   sincronizacionPeriodica?: boolean;
-  logger?: FastifyServerOptions['logger'];
-  /** Se puede sustituir en las pruebas para no depender de internet. */
-  noticias?: ServicioNoticias;
+  /** Registro del servidor (por defecto, ninguno). */
+  log?: Registro;
+  /** IP de la conexión. En Node, la del socket; en Workers, la que da Cloudflare. */
+  ipDe?: (c: Context) => string;
+  /** Cómo se buscan las noticias (en las pruebas, sin internet; en la nube, con un presupuesto por petición). */
+  noticias?: Omit<OpcionesNoticias, 'almacen'>;
   /** Traduce los temas de noticias a tus idiomas. */
   traducir?: Traducir;
 }
 
+/** El servidor ya montado. `iniciar` y `cerrar` hacen las tareas de arranque y parada. */
+export interface ServidorApp {
+  fetch: Servidor['fetch'];
+  inject: Servidor['inject'];
+  hasRoute: Servidor['hasRoute'];
+  log: Registro;
+  /** Tareas de arranque (cerrar sesiones de formas de entrar que ya no hay…). Se puede llamar varias veces. */
+  ready(): Promise<void>;
+  close(): Promise<void>;
+}
+
 export interface AppConstruida {
-  app: FastifyInstance;
+  app: ServidorApp;
   acceso: AccesoGoogle | null;
   almacen: AlmacenGoogle | null;
   sincronizador: Sincronizador | null;
+  noticias: ServicioNoticias;
+  /** Renueva las búsquedas de noticias más antiguas (el cron de la nube). */
+  renovarNoticias(limite: number): Promise<number>;
 }
 
 /** Construye el servidor sin ponerlo a escuchar (así las pruebas lo usan directamente). */
@@ -78,8 +97,9 @@ export function construirApp({
   limitePeticiones = 600,
   multiplicadorLimites = 1,
   sincronizacionPeriodica = false,
-  logger = false,
-  noticias = crearServicioNoticias(),
+  log,
+  ipDe = () => 'desconocida',
+  noticias: opcionesNoticias = {},
   traducir = crearTraductor(),
 }: OpcionesApp): AppConstruida {
   if (modo === 'google' && !google) throw new Error('El modo Google necesita su configuración');
@@ -87,18 +107,13 @@ export function construirApp({
   const entradas = { google: modo === 'google', local: entradaLocal };
   const limite = crearLimite(multiplicadorLimites);
 
-  const app = Fastify({
-    logger,
-    bodyLimit: 256 * 1024,
-    // Solo se confía en la IP de la conexión: nadie puede hacerse pasar por 127.0.0.1 con cabeceras.
-    trustProxy: false,
-  });
-
-  app.decorateRequest('sesion', null);
+  const servidor = new Servidor({ log, limitePeticiones, ipDe });
+  const noticias = crearServicioNoticias({ ...opcionesNoticias, almacen: crearAlmacenBusquedas(db) });
+  const registro = servidor.log;
 
   const almacen = google ? crearAlmacenGoogle({ db, proveedor: google.proveedor, cifrador: google.cifrador }) : null;
   const sincronizador =
-    google && almacen ? crearSincronizador({ db, proveedor: google.proveedor, almacen, log: app.log }) : null;
+    google && almacen ? crearSincronizador({ db, proveedor: google.proveedor, almacen, log: registro }) : null;
   const acceso =
     google && almacen
       ? crearAccesoGoogle({
@@ -108,55 +123,16 @@ export function construirApp({
           sincronizador: sincronizador ?? undefined,
           adminEmail: google.adminEmail,
           urlPublica: google.urlPublica,
-          log: app.log,
+          log: registro,
         })
       : null;
-  // Las sesiones de una forma de entrar que este servidor ya no ofrece dejan de valer.
-  app.addHook('onReady', async () => {
-    const cerradas = await cerrarSesionesSinEntrada(db, entradas);
-    if (cerradas > 0) {
-      app.log.info(
-        entradas.local
-          ? `Cerradas ${cerradas} sesiones de cuentas de Google: sin Google configurado solo se entra en modo local.`
-          : `Cerradas ${cerradas} sesiones del modo local: en este servidor solo se entra con Google.`,
-      );
-    }
-  });
-  if (sincronizador && sincronizacionPeriodica) app.addHook('onReady', async () => sincronizador.iniciar());
-  app.addHook('onClose', async () => sincronizador?.detener());
-
-  app.setErrorHandler((error, peticion, respuesta) => {
-    if (error instanceof ErrorApi) {
-      return respuesta.code(error.estado).send({
-        error: { codigo: error.codigo, mensaje: error.message, detalles: error.detalles },
-      });
-    }
-    // Errores de Fastify por una petición mal formada (por ejemplo, JSON no válido).
-    const estado = (error as { statusCode?: number }).statusCode;
-    if (estado !== undefined && estado >= 400 && estado < 500) {
-      return respuesta.code(estado).send({
-        error: { codigo: 'peticion_no_valida', mensaje: (error as Error).message },
-      });
-    }
-    // Al usuario, un mensaje genérico; el detalle, solo al registro del servidor.
-    peticion.log.error(error);
-    return respuesta.code(500).send({
-      error: { codigo: 'error_interno', mensaje: 'Error interno del servidor' },
-    });
-  });
-
-  app.setNotFoundHandler((peticion, respuesta) =>
-    respuesta.code(404).send({
-      error: { codigo: 'ruta_no_encontrada', mensaje: `No existe ${peticion.method} ${peticion.url.split('?')[0]}` },
-    }),
-  );
 
   // Contra el "DNS rebinding": una web maliciosa no puede hablar con el servidor de tu equipo
   // usando su propio dominio, porque la cabecera Host no coincidiría.
   if (hostsPermitidos) {
     const permitidos = new Set(hostsPermitidos.map((host) => host.toLowerCase()));
-    app.addHook('onRequest', async (peticion) => {
-      if (!permitidos.has((peticion.headers.host ?? '').toLowerCase())) {
+    servidor.alRecibir.push((cabeceras) => {
+      if (!permitidos.has((cabeceras.get('host') ?? '').toLowerCase())) {
         throw new ErrorApi(400, 'host_no_permitido', 'Esta dirección no es la del servidor');
       }
     });
@@ -165,35 +141,27 @@ export function construirApp({
   // La entrada local confía en "viene de 127.0.0.1". Detrás de un proxy inverso eso sería falso (todo
   // llegaría desde el proxy), así que con entrada local se rechaza cualquier petición reenviada por uno.
   if (entradaLocal) {
-    app.addHook('onRequest', async (peticion) => {
-      if (CABECERAS_DE_PROXY.some((cabecera) => peticion.headers[cabecera] !== undefined)) {
+    servidor.alRecibir.push((cabeceras) => {
+      if (CABECERAS_DE_PROXY.some((cabecera) => cabeceras.has(cabecera))) {
         throw new ErrorApi(403, 'proxy_no_permitido', 'La entrada local no se puede usar detrás de un proxy. Configura el acceso con Google y pon ENTRADA_LOCAL=no.');
       }
     });
   }
 
   // Cabeceras de seguridad en todas las respuestas. Los datos son personales: nada se guarda en cachés.
-  app.addHook('onSend', async (_peticion, respuesta, cuerpo) => {
-    respuesta.header('x-content-type-options', 'nosniff');
-    respuesta.header('x-frame-options', 'DENY');
-    respuesta.header('referrer-policy', 'no-referrer');
-    respuesta.header('cross-origin-resource-policy', 'same-origin');
-    respuesta.header(
+  servidor.alResponder.push((cabeceras) => {
+    cabeceras.set('x-content-type-options', 'nosniff');
+    cabeceras.set('x-frame-options', 'DENY');
+    cabeceras.set('referrer-policy', 'no-referrer');
+    cabeceras.set('cross-origin-resource-policy', 'same-origin');
+    cabeceras.set(
       'content-security-policy',
       "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     );
-    if (!respuesta.hasHeader('cache-control')) respuesta.header('cache-control', 'no-store');
-    return cuerpo;
+    if (!cabeceras.has('cache-control')) cabeceras.set('cache-control', 'no-store');
   });
 
-  void app.register(rateLimit, {
-    global: true,
-    max: limitePeticiones,
-    timeWindow: '1 minute',
-    errorResponseBuilder: () =>
-      new ErrorApi(429, 'demasiadas_peticiones', 'Demasiadas peticiones seguidas. Espera un momento y vuelve a intentarlo.'),
-  });
-
+  const app = servidor.app;
   // Públicas: estado del servidor, página de inicio e inicio de sesión.
   app.get('/salud', async () => ({ estado: 'ok', version: paquete.version }));
   void app.register(rutaInicio(paquete.version, modo, entradas));
@@ -217,5 +185,40 @@ export function construirApp({
     await privado.register(rutasCambios(db));
   });
 
-  return { app, acceso, almacen, sincronizador };
+  let preparado: Promise<void> | null = null;
+  const servidorApp: ServidorApp = {
+    fetch: servidor.fetch,
+    inject: (opciones) => servidor.inject(opciones),
+    hasRoute: (ruta) => servidor.hasRoute(ruta),
+    log: registro,
+    ready() {
+      preparado ??= (async () => {
+        await servidor.rutasListas();
+        // Las sesiones de una forma de entrar que este servidor ya no ofrece dejan de valer.
+        const cerradas = await cerrarSesionesSinEntrada(db, entradas);
+        if (cerradas > 0) {
+          registro.info(
+            entradas.local
+              ? `Cerradas ${cerradas} sesiones de cuentas de Google: sin Google configurado solo se entra en modo local.`
+              : `Cerradas ${cerradas} sesiones del modo local: en este servidor solo se entra con Google.`,
+          );
+        }
+        if (sincronizador && sincronizacionPeriodica) sincronizador.iniciar();
+      })();
+      return preparado;
+    },
+    async close() {
+      sincronizador?.detener();
+    },
+  };
+
+  return {
+    app: servidorApp,
+    acceso,
+    almacen,
+    sincronizador,
+    noticias,
+    renovarNoticias: (limite) =>
+      noticias.renovar(limite, (usuarioId) => leerIdiomasNoticias(db, { usuarioId, dispositivoId: null })),
+  };
 }

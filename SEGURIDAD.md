@@ -71,7 +71,7 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 - El contexto (`usuarioId`) sale siempre de la sesión verificada (`contextoDe(peticion)`), nunca del cuerpo, de la URL ni de cabeceras.
 - Un registro de otro usuario **no existe** para ti: responde 404, no 403, para no confirmar que existe.
 - La prueba `test/aislamiento.test.ts` recorre todas las rutas con dos usuarios y comprueba que ninguno ve ni toca nada del otro. **Cada ruta nueva tiene que añadirse a esa prueba.**
-- Siguiente barrera prevista (hito 4, con Neon): seguridad a nivel de fila de Postgres (RLS) como segunda defensa.
+- D1 (SQLite) no tiene seguridad a nivel de fila (RLS): el aislamiento depende del código y de sus pruebas. Las tablas nuevas de la 0.4.0 (búsquedas de noticias guardadas) llevan el usuario en la clave.
 
 ## Google Calendar
 
@@ -98,17 +98,19 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 | Sin Google configurado, solo escucha en este equipo (`127.0.0.1`) y no arranca en producción | `config.ts` |
 | Fuera de este equipo, `URL_PUBLICA` tiene que ser `https://` | `config.ts` |
 | En producción, `CLAVE_CIFRADO` es obligatoria | `config.ts` |
-| Cabecera `Host` comprobada contra una lista (protección frente a "DNS rebinding") | `app.ts` |
-| Límite de peticiones: 600/min por IP en general; 10/min para empezar a entrar, 20/min para canjear, 30/h para invitar | `app.ts`, rutas |
+| Cabecera `Host` comprobada contra una lista (protección frente a "DNS rebinding"), también en las rutas que no existen; en la nube, solo la dirección del Worker | `app.ts`, `worker.ts` |
+| Límite de peticiones: 600/min por IP en general; 10/min para empezar a entrar, 20/min para canjear, 30/h para invitar. En la nube la IP es la que da Cloudflare (`CF-Connecting-IP`, que el cliente no puede falsificar) y la cuenta es por copia del servidor (ver «Lo que falta») | `http/enrutador.ts`, rutas |
 | Cuerpo máximo de 256 KB; listas con tamaño máximo; como mucho 30 temas de noticias | `app.ts`, servicios |
 | Cabeceras: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, CSP restrictiva, `Cache-Control: no-store` | `app.ts` |
 | Sin CORS: una web de otro sitio no puede leer las respuestas | `app.ts` |
 | Modo local: solo si el servidor no es accesible desde fuera (`HOST` y `URL_PUBLICA` en este equipo, fuera de producción); `/auth/local` solo desde 127.0.0.1 y con la cabecera `X-AssistantPro`, que un navegador no puede enviar a otro sitio sin permiso CORS | `config.ts`, `auth/rutas.ts` |
 | Errores: mensaje genérico al usuario; el detalle, solo en el registro del servidor | `app.ts` |
-| Registro sin cabeceras ni la parte `?…` de las URL (la vuelta de Google lleva el código); nunca se registran tokens | `main.ts`, `google/*` |
+| El registro no guarda peticiones ni cabeceras (la vuelta de Google lleva el código en la URL); nunca se registran tokens | `http/enrutador.ts`, `google/*` |
 | Llamadas a Google: direcciones fijas, sin seguir redirecciones, con tiempo máximo; de los errores solo se guarda el código | `google/proveedor.ts` |
 | Consultas SQL siempre parametrizadas (Drizzle); los `LIKE` escapan los comodines | servicios |
 | Validación de todo lo que entra con Zod, con lista de campos permitidos | `packages/shared` |
+| En la nube: siempre con Google y solo con invitación (no existe el modo local); `URL_PUBLICA` tiene que ser `https://`; si falta un secreto, responde 503 diciendo solo su nombre | `worker.ts` |
+| Inicios de sesión con Google a medias en la base de datos (no en memoria), con el `state` y el código de un solo uso guardados como huella; cada uno se usa y se borra en una sola sentencia, aunque la petición llegue a otra copia del servidor | `google/acceso.ts` |
 
 ## App de escritorio
 
@@ -138,12 +140,13 @@ Las cuentas se identifican por el `sub` de Google (que no cambia), no por el cor
 | Secreto | Dónde vive | Si se filtra |
 | --- | --- | --- |
 | `GOOGLE_CLIENT_SECRET` | `apps/server/.env` (nunca en Git) | Crear otro en Google Cloud y cambiarlo en el `.env` |
-| `CLAVE_CIFRADO` | `.env` en la nube; en el Mac, `.datos-dev/clave-cifrado` (solo legible por ti) | Cambiarla obliga a todos a volver a entrar con Google |
+| `GOOGLE_CLIENT_SECRET` en la nube | Secretos del Worker en Cloudflare (los guarda `pnpm nube:configurar` sin enseñarlos) | Crear otro en Google Cloud y volver a ejecutar `pnpm nube:configurar` |
+| `CLAVE_CIFRADO` | En el Mac, `.datos-dev/clave-cifrado` (solo legible por ti); en la nube, la misma, en los secretos del Worker | Cambiarla obliga a todos a volver a entrar con Google |
+| Sesión de Cloudflare en el Mac (`wrangler login`) | Llavero o carpeta de configuración de wrangler | Cerrarla con `pnpm --filter @asistente/server exec wrangler logout` y revisar los accesos en el panel de Cloudflare |
 | Tokens de sesión | Huella en la base de datos; token cifrado en cada equipo | Cerrar la sesión desde Ajustes |
 | Tokens de Google | Cifrados en la base de datos | Desconectar Google Calendar o quitar el permiso en myaccount.google.com |
-| `DATABASE_URL` | `.env` | Cambiar la contraseña en Neon |
 
-Git ignora los `.env` (`.gitignore`), y `pnpm test` pasa antes un **control de secretos** (`scripts/secretos.mjs`): falla si Git sigue un `.env` o si algún archivo que se subiría tiene algo con forma de secreto (de Google, de Claude, de GitHub, una clave privada, un token de sesión o una contraseña de la base de datos). Como cada versión pasa `pnpm test` antes del commit, un secreto no llega a GitHub.
+Git ignora los `.env`, `.dev.vars` y `.wrangler` (`.gitignore`), y `wrangler.toml` no lleva ningún secreto, y `pnpm test` pasa antes un **control de secretos** (`scripts/secretos.mjs`): falla si Git sigue un `.env` o si algún archivo que se subiría tiene algo con forma de secreto (de Google, de Claude, de GitHub, una clave privada, un token de sesión o una contraseña de la base de datos). Como cada versión pasa `pnpm test` antes del commit, un secreto no llega a GitHub.
 
 Si un secreto llega a subirse a GitHub, **no basta con borrarlo**: hay que cambiarlo (rotarlo), porque queda en el historial.
 
@@ -151,15 +154,30 @@ Si un secreto llega a subirse a GitHub, **no basta con borrarlo**: hay que cambi
 
 - **Google muestra el aviso "app no verificada"** porque el permiso del calendario es sensible y la app no ha pasado la verificación de Google. Para uso personal y unas pocas personas es normal (límite de 100 usuarios). Antes de abrirla al público hay que pedir la verificación (política de privacidad, dominio propio, vídeo de demostración).
 - **Fechas de día completo**: se interpretan con la zona horaria del servidor. En la nube habrá que guardarla por usuario.
-- **Sin RLS todavía**: el aislamiento depende del código (con pruebas que lo comprueban). Se añadirá RLS en Postgres con el paso a Neon.
+- **Sin RLS**: D1 no la tiene; el aislamiento depende del código (con pruebas que lo comprueban en todas las rutas).
 - **App sin firmar**: el Mac pedirá confirmación al abrirla. Firmar con Apple y Microsoft queda para cuando haya instaladores.
 - **Menos permiso a Google** (antes de invitar a desconocidos): pasar de `calendar.events` a `calendar.events.owned`. Para seguir leyendo los festivos habría que añadir `calendar.events.public.readonly`.
 - **Datos personales de otras personas**: antes de invitar a gente fuera de tu círculo, hace falta una política de privacidad y la opción de descargar y borrar la cuenta (RGPD).
-- **Copias de seguridad**: en local, la carpeta `.datos-dev`. En la nube, las de Neon.
-- **Detrás del proxy de la nube** (hito 4) habrá que configurar `trustProxy` para que los límites de peticiones vean la IP real y no la del proxy.
-- **Inicios de sesión a medias**: el servidor guarda como mucho 500; con muchas IPs a la vez se podría bloquear el inicio de sesión unos minutos. Se limitará por IP.
+- **Copias de seguridad**: en el Mac, la carpeta `.datos-dev` (también la base de datos de la 0.3.x, que se queda como estaba). En la nube, D1 guarda una copia antes de cada migración y permite volver atrás hasta 30 días (Time Travel).
+- **El archivo de datos para la nube** (`.datos-dev/nube-datos.sql`) tiene tus datos y los tokens de Google cifrados. Está en `.datos-dev` (fuera de Git, solo legible por ti) y se puede borrar tras copiar los datos.
+- **Límites de peticiones en la nube aproximados:** cada copia del servidor lleva su cuenta, así que alguien podría hacer algo más de peticiones de las previstas. Las rutas de entrar siguen protegidas por Google (PKCE, `state` de un solo uso) y por invitación. Si hiciera falta, se puede usar el limitador de Cloudflare.
+- **Inicios de sesión a medias**: el servidor guarda como mucho 500 (10 minutos cada uno); con muchas IPs a la vez se podría bloquear el inicio de sesión unos minutos. Se limitará por IP.
 
 ## Revisiones
+
+### 0.4.0 — 17 de diciembre de 2026
+
+Revisión del paso a Cloudflare (nueva capa HTTP sobre Hono, D1, Worker con cron, herramientas para configurar la nube y copiar los datos).
+
+| Gravedad | Qué | Qué se ha hecho |
+| --- | --- | --- |
+| Alta | Los inicios de sesión con Google a medias vivían en memoria: en la nube, cada paso puede ir a una copia distinta y el `state` de un solo uso dejaría de serlo entre copias | Se guardan en la base de datos, con huellas, y se consumen en una sola sentencia (prueba con dos copias) |
+| Media | Al llevar los secretos a la nube, lo fácil es pegarlos en el panel o en un chat | `pnpm nube:configurar` los lee de los archivos del Mac y se los pasa a wrangler por la entrada estándar: no salen en pantalla |
+| Media | Sin la cabecera `Host` comprobada en las rutas que no existen, una web podría sondear el servidor del Mac | La comprobación va antes que todo, en todas las peticiones |
+| Baja | La app de escritorio podría apuntar a un servidor de fuera sin cifrar | `NUBE_URL` tiene que ser `https://` |
+| Baja | Límites de peticiones por copia del servidor | Documentado en «Lo que falta» |
+
+Comprobado también: cabeceras de seguridad en todas las respuestas (también errores y 404), cuerpo máximo de 256 KB, solo JSON, errores genéricos, `wrangler.toml` sin secretos, y que el archivo de datos y el estado local de wrangler no pueden llegar a Git.
 
 ### 0.3.0 — 27 de noviembre de 2026
 
@@ -231,6 +249,7 @@ Revisión del cambio con el método de securitymaxxing (`/securitymaxxing:diff`)
 - [ ] ¿Las rutas delicadas tienen límite de peticiones?
 - [ ] ¿Ningún secreto, token o dato personal acaba en el código, en el registro o en un mensaje de error? ¿Pasa el control de secretos de `pnpm test`?
 - [ ] ¿Se respetan las protecciones de la app de escritorio (nada de `nodeIntegration`, `webview` ni páginas externas dentro)?
+- [ ] ¿Cabe en el plan gratuito de Cloudflare (CPU y descargas por petición)? ¿El estado que deba durar entre peticiones está en la base de datos y no en memoria?
 - [ ] ¿Sigue siendo cierto este documento?
 
 ## Si encuentras un problema de seguridad

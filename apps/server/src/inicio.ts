@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { Plugin } from './http/enrutador';
 
 /** Una ruta de la API, tal como se muestra en la página de inicio. */
 export interface RutaPublicada {
@@ -74,7 +74,7 @@ export const RUTAS: RutaPublicada[] = [
 
 /** Página de inicio: HTML para el navegador y JSON para los programas. No pide token. */
 export const rutaInicio =
-  (version: string, modo: 'google' | 'local', entradas: Entradas = { google: modo === 'google', local: modo === 'local' }): FastifyPluginAsync =>
+  (version: string, modo: 'google' | 'local', entradas: Entradas = { google: modo === 'google', local: modo === 'local' }): Plugin =>
   async (app) => {
     const rutas = rutasDelModo(entradas);
     app.get('/', async (peticion, respuesta) => {

@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { Plugin } from '../http/enrutador';
 import { contextoDe } from '../auth/peticion';
 import { ErrorApi } from '../errores';
 import type { Limite } from '../limites';
@@ -14,7 +14,7 @@ export const rutasCalendarioGoogle =
     almacen: AlmacenGoogle | null;
     sincronizador: Sincronizador | null;
     limite: Limite;
-  }): FastifyPluginAsync =>
+  }): Plugin =>
   async (app) => {
     const exigirGoogle = () => {
       if (!almacen || !sincronizador) {

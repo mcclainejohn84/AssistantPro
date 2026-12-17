@@ -1,9 +1,11 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import type { FastifyBaseLogger } from 'fastify';
+import type { Registro } from '../http/enrutador';
 import type { Canjear, ErrorAcceso, IniciarGoogle, InicioGoogle, Plataforma, SesionIniciada } from '@asistente/shared';
 import { crearSesion } from '../auth/sesiones';
 import { aUsuario, obtenerUsuario, resolverAcceso } from '../cuentas/servicio';
+import { and, count, eq, gt, isNotNull, lt } from 'drizzle-orm';
 import type { BaseDeDatos } from '../db/conexion';
+import { solicitudesAcceso } from '../db/schema';
 import { ErrorApi } from '../errores';
 import type { AlmacenGoogle, Sincronizador } from './calendario';
 import type { ProveedorGoogle } from './proveedor';
@@ -12,22 +14,10 @@ import type { ProveedorGoogle } from './proveedor';
 const VIDA_SOLICITUD_MS = 10 * 60_000;
 /** Tiempo para canjear el código de un solo uso, una vez de vuelta en la app. */
 const VIDA_CODIGO_MS = 2 * 60_000;
-/** Límite de inicios de sesión a medias (protege la memoria del servidor). */
+/** Límite de inicios de sesión a medias (protege la base de datos). */
 const MAX_SOLICITUDES = 500;
 
-interface Solicitud {
-  id: string;
-  state: string;
-  nonce: string;
-  verificadorGoogle: string;
-  /** SHA-256 (base64url) del secreto de la app: solo la app que empezó puede terminar. */
-  desafio: string;
-  puerto: number;
-  dispositivo: string;
-  plataforma: Plataforma;
-  creadaEn: number;
-  resultado?: { codigoHash: string; usuarioId: string; en: number };
-}
+type Solicitud = typeof solicitudesAcceso.$inferSelect;
 
 const aleatorio = () => randomBytes(32).toString('base64url');
 const sha256 = (texto: string) => createHash('sha256').update(texto).digest();
@@ -62,20 +52,10 @@ export function crearAccesoGoogle({
   sincronizador?: Sincronizador;
   adminEmail: string | null;
   urlPublica: string;
-  log?: FastifyBaseLogger;
+  log?: Registro;
 }) {
   const redirectUri = `${urlPublica}/auth/google/callback`;
-  const solicitudes = new Map<string, Solicitud>();
-  const porState = new Map<string, string>();
-
-  function limpiar(ahora: number) {
-    for (const [id, solicitud] of solicitudes) {
-      if (solicitud.creadaEn + VIDA_SOLICITUD_MS < ahora) {
-        solicitudes.delete(id);
-        porState.delete(solicitud.state);
-      }
-    }
-  }
+  const huellaState = (state: string) => sha256(state).toString('hex');
 
   const volverA = (solicitud: Solicitud, parametros: Record<string, string>): Vuelta => ({
     tipo: 'redireccion',
@@ -87,27 +67,28 @@ export function crearAccesoGoogle({
   return {
     redirectUri,
 
-    iniciar(datos: IniciarGoogle, ahora = Date.now()): InicioGoogle {
-      limpiar(ahora);
-      if (solicitudes.size >= MAX_SOLICITUDES) {
+    async iniciar(datos: IniciarGoogle, ahora = Date.now()): Promise<InicioGoogle> {
+      await db.delete(solicitudesAcceso).where(lt(solicitudesAcceso.creadaEn, new Date(ahora - VIDA_SOLICITUD_MS)));
+      const [{ cuantas } = { cuantas: 0 }] = await db.select({ cuantas: count() }).from(solicitudesAcceso);
+      if (cuantas >= MAX_SOLICITUDES) {
         throw new ErrorApi(429, 'demasiadas_peticiones', 'Hay demasiados inicios de sesión a medias. Prueba en unos minutos.');
       }
       const verificadorGoogle = aleatorio();
-      const solicitud: Solicitud = {
+      const state = aleatorio();
+      const solicitud = {
         id: randomUUID(),
-        state: aleatorio(),
+        stateHash: huellaState(state),
         nonce: aleatorio(),
         verificadorGoogle,
         desafio: datos.desafio,
         puerto: datos.puerto,
         dispositivo: datos.dispositivo,
         plataforma: datos.plataforma,
-        creadaEn: ahora,
+        creadaEn: new Date(ahora),
       };
-      solicitudes.set(solicitud.id, solicitud);
-      porState.set(solicitud.state, solicitud.id);
+      await db.insert(solicitudesAcceso).values(solicitud);
       const url = proveedor.urlAutorizacion({
-        state: solicitud.state,
+        state,
         nonce: solicitud.nonce,
         codeChallenge: sha256(verificadorGoogle).toString('base64url'),
         redirectUri,
@@ -117,9 +98,20 @@ export function crearAccesoGoogle({
     },
 
     async volver(consulta: { state?: string; code?: string; error?: string }, ahora = Date.now()): Promise<Vuelta> {
-      const id = consulta.state ? porState.get(consulta.state) : undefined;
-      const solicitud = id ? solicitudes.get(id) : undefined;
-      if (!solicitud || solicitud.creadaEn + VIDA_SOLICITUD_MS < ahora || solicitud.resultado) {
+      // El state solo sirve una vez: se quita al leerlo, en la misma sentencia.
+      const [solicitud] = consulta.state
+        ? await db
+            .update(solicitudesAcceso)
+            .set({ stateHash: null })
+            .where(
+              and(
+                eq(solicitudesAcceso.stateHash, huellaState(consulta.state)),
+                gt(solicitudesAcceso.creadaEn, new Date(ahora - VIDA_SOLICITUD_MS)),
+              ),
+            )
+            .returning()
+        : [];
+      if (!solicitud) {
         return {
           tipo: 'pagina',
           estado: 400,
@@ -127,11 +119,16 @@ export function crearAccesoGoogle({
           texto: 'Ha caducado o ya se usó. Vuelve a AssistantPro y pulsa otra vez «Entrar con Google».',
         };
       }
-      // El state solo sirve una vez.
-      porState.delete(solicitud.state);
+      const borrar = () => db.delete(solicitudesAcceso).where(eq(solicitudesAcceso.id, solicitud.id));
 
-      if (consulta.error) return fallo(solicitud, consulta.error === 'access_denied' ? 'cancelado' : 'error_google');
-      if (!consulta.code) return fallo(solicitud, 'error_google');
+      if (consulta.error) {
+        await borrar();
+        return fallo(solicitud, consulta.error === 'access_denied' ? 'cancelado' : 'error_google');
+      }
+      if (!consulta.code) {
+        await borrar();
+        return fallo(solicitud, 'error_google');
+      }
 
       try {
         const tokens = await proveedor.canjearCodigo({ code: consulta.code, codeVerifier: solicitud.verificadorGoogle, redirectUri });
@@ -139,32 +136,38 @@ export function crearAccesoGoogle({
         const acceso = await resolverAcceso(db, identidad, adminEmail);
         if ('error' in acceso) {
           log?.info({ motivo: acceso.error }, 'Acceso con Google rechazado');
-          solicitudes.delete(solicitud.id);
+          await borrar();
           return fallo(solicitud, acceso.error);
         }
         await almacen.guardar(acceso.usuario.id, tokens);
         sincronizador?.programar(acceso.usuario.id);
 
         const codigo = aleatorio();
-        solicitud.resultado = { codigoHash: sha256(codigo).toString('hex'), usuarioId: acceso.usuario.id, en: ahora };
+        await db
+          .update(solicitudesAcceso)
+          .set({ codigoHash: sha256(codigo).toString('hex'), usuarioId: acceso.usuario.id, resultadoEn: new Date(ahora) })
+          .where(eq(solicitudesAcceso.id, solicitud.id));
         log?.info({ usuarioId: acceso.usuario.id }, 'Inicio de sesión con Google');
         return volverA(solicitud, { codigo });
       } catch (error) {
         // Nunca se registran tokens ni códigos: solo el tipo de error.
         log?.warn({ error: error instanceof Error ? error.name : 'desconocido' }, 'Fallo al entrar con Google');
-        solicitudes.delete(solicitud.id);
+        await borrar().catch(() => undefined);
         return fallo(solicitud, 'error_google');
       }
     },
 
     async canjear(datos: Canjear, ahora = Date.now()): Promise<SesionIniciada> {
-      const solicitud = solicitudes.get(datos.solicitudId);
       const invalido = () => new ErrorApi(400, 'codigo_no_valido', 'El inicio de sesión no es válido o ha caducado. Inténtalo de nuevo.');
-      if (!solicitud?.resultado) throw invalido();
-      // Un solo intento: tanto si sale bien como si no, la solicitud desaparece.
-      solicitudes.delete(solicitud.id);
+      // Un solo intento: tanto si sale bien como si no, la solicitud desaparece (en la misma sentencia).
+      const [solicitud] = await db
+        .delete(solicitudesAcceso)
+        .where(and(eq(solicitudesAcceso.id, datos.solicitudId), isNotNull(solicitudesAcceso.codigoHash)))
+        .returning();
+      if (!solicitud?.codigoHash || !solicitud.usuarioId || !solicitud.resultadoEn) throw invalido();
 
-      const { codigoHash, usuarioId, en } = solicitud.resultado;
+      const { codigoHash, usuarioId } = solicitud;
+      const en = solicitud.resultadoEn.getTime();
       const codigoValido = iguales(sha256(datos.codigo), Buffer.from(codigoHash, 'hex'));
       const secretoValido = iguales(Buffer.from(sha256(datos.verificador).toString('base64url')), Buffer.from(solicitud.desafio));
       if (en + VIDA_CODIGO_MS < ahora || !codigoValido || !secretoValido) throw invalido();

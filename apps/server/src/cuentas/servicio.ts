@@ -13,6 +13,7 @@ import { EMAIL_PROPIETARIO, ID_PROPIETARIO, invitaciones, usuarios } from '../db
 import { ErrorApi } from '../errores';
 import type { IdentidadGoogle } from '../google/proveedor';
 import { crearInteresesIniciales } from '../intereses/iniciales';
+import { transaccion } from '../db/conexion';
 
 type FilaUsuario = typeof usuarios.$inferSelect;
 
@@ -55,7 +56,7 @@ export async function resolverAcceso(
   const email = identidad.email;
   const perfil = { nombre: identidad.nombre, fotoUrl: identidad.foto };
 
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     const [existente] = await tx.select().from(usuarios).where(eq(usuarios.googleSub, identidad.sub));
     if (existente) {
       if (!existente.activo) return { error: 'cuenta_desactivada' as const };
@@ -144,7 +145,7 @@ export async function listarInvitaciones(db: BaseDeDatos, ahora = new Date()): P
 
 /** Invita a un correo. Si ya tenía una invitación pendiente, se renueva. */
 export async function invitar(db: BaseDeDatos, email: string, invitadoPor: string, ahora = new Date()): Promise<Invitacion> {
-  return db.transaction(async (tx) => {
+  return transaccion(db, async (tx) => {
     const [usuario] = await tx.select({ id: usuarios.id }).from(usuarios).where(eq(usuarios.email, email));
     if (usuario) throw new ErrorApi(409, 'ya_es_usuario', 'Esa persona ya tiene acceso');
 

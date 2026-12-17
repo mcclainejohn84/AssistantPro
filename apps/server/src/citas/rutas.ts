@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { Plugin } from '../http/enrutador';
 import { z } from 'zod';
 import { CitaCrearSchema, CitaEditarSchema, CitasConsultaSchema } from '@asistente/shared';
 import { contextoDe } from '../auth/peticion';
@@ -12,7 +12,7 @@ const VersionConsulta = z.object({ version: z.coerce.number().int().positive().o
 
 /** Eventos del calendario (en la base de datos se llaman citas). Los cambios se envían a Google Calendar. */
 export const rutasCitas =
-  (db: BaseDeDatos, sincronizador?: Sincronizador): FastifyPluginAsync =>
+  (db: BaseDeDatos, sincronizador?: Sincronizador): Plugin =>
   async (app) => {
     app.get('/citas', async (peticion) => {
       const consulta = validar(CitasConsultaSchema, peticion.query);

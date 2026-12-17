@@ -1,15 +1,8 @@
-import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt } from 'drizzle-orm';
 import type { Cambio, CambiosConsulta, Operacion, TablaSincronizada } from '@asistente/shared';
 import type { BaseDeDatos, Transaccion } from '../db/conexion';
 import { cambios } from '../db/schema';
 import type { Contexto } from '../sincronizado';
-
-/**
- * Número fijo para el candado que ordena las escrituras del registro de cambios.
- * Con él, el orden de las secuencias coincide con el orden en que se confirman las
- * transacciones, y un dispositivo nunca se salta un cambio que se confirmó tarde.
- */
-const CANDADO_REGISTRO_CAMBIOS = 724_001;
 
 interface NuevoCambio {
   tabla: TablaSincronizada;
@@ -18,9 +11,11 @@ interface NuevoCambio {
   operacion: Operacion;
 }
 
-/** Anota un cambio del usuario del contexto. Debe llamarse dentro de la misma transacción que el cambio. */
+/**
+ * Anota un cambio del usuario del contexto, justo después del cambio. SQLite escribe de una en una,
+ * así que el orden de las secuencias es el orden de los cambios.
+ */
 export async function registrarCambio(tx: Transaccion, contexto: Contexto, cambio: NuevoCambio): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(${CANDADO_REGISTRO_CAMBIOS})`);
   await tx.insert(cambios).values({
     ...cambio,
     usuarioId: contexto.usuarioId,

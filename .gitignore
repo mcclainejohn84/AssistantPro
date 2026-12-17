@@ -16,3 +16,8 @@ coverage/
 # Compilados de la app de escritorio
 out/
 release/
+
+# Cloudflare (local)
+.wrangler/
+.dev.vars
+.dev.vars.*

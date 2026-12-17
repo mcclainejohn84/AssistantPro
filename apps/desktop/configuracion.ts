@@ -16,8 +16,12 @@ export function leerConfiguracionServidor(carpetaDesktop: string): { servidor: s
     : {};
   const puerto = env.PUERTO?.trim() || '3050';
   const urlPublica = env.URL_PUBLICA?.trim().replace(/\/+$/, '');
+  const nube = env.NUBE_URL?.trim().replace(/\/+$/, '') || undefined;
+  // La sesión viaja en cada petición: a un servidor de fuera, solo cifrado.
+  if (nube && !nube.startsWith('https://')) throw new Error('NUBE_URL tiene que empezar por https://');
   return {
-    servidor: process.env.ASISTENTE_SERVIDOR ?? urlPublica ?? `http://127.0.0.1:${puerto}`,
+    // Con el servidor en Cloudflare (NUBE_URL, lo pone `pnpm nube:configurar`), la app usa la nube.
+    servidor: process.env.ASISTENTE_SERVIDOR ?? nube ?? urlPublica ?? `http://127.0.0.1:${puerto}`,
     tokenNavegador: process.env.ASISTENTE_TOKEN?.trim() || null,
   };
 }
