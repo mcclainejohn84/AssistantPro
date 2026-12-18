@@ -2,6 +2,12 @@
 
 Todos los cambios del proyecto, de la versión más reciente a la más antigua. Las versiones siguen [SemVer](https://semver.org/lang/es/): cada hito completado sube la versión menor (0.2.0), cada corrección o mejora pequeña sube el último número (0.1.2), y la 1.0.0 llegará cuando el prototipo se use a diario durante dos semanas.
 
+## [0.4.1] - 2026-12-18
+
+### Corregido
+- **Google Calendar no sincronizaba en la nube** («No se pudo conectar con Google»). Las llamadas a Google pedían no seguir redirecciones de una forma que Cloudflare Workers no admite, así que fallaban todas, también entrar con Google y traducir los temas. Ahora usan la forma que vale en los dos sitios, y una redirección sigue tratándose como error.
+- Dos pruebas nuevas: una lo vigila en todo el código del servidor y otra comprueba que una redirección de Google sigue siendo un error (222 pruebas en total).
+
 ## [0.4.0] - 2026-12-17
 
 El servidor, en la nube: Cloudflare Workers con la base de datos D1, en el plan gratuito.

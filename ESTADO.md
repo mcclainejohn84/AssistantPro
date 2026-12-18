@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Versión actual: 0.4.0 (17 de diciembre de 2026)
+Versión actual: 0.4.1 (18 de diciembre de 2026)
 
 **AssistantPro** es una app de escritorio con cuadro de mandos, tareas, calendario, hábitos diarios con rachas, un feed de noticias con foto en tus idiomas, notas y un sistema de puntos y niveles.
 
@@ -12,7 +12,7 @@ Desde la 0.3.4, en tu Mac hay **dos formas de entrar**:
 
 Sin Google configurado, solo existe el modo local.
 
-Desde la 0.4.0 el servidor puede vivir **en Cloudflare** (Workers y base de datos D1, en el plan gratuito). Con él en la nube, tus datos están disponibles desde cualquier equipo, y es la base de la app del móvil (0.4.1). Se pone en marcha con `pnpm nube:configurar` y, a partir de ahí, la app se abre con `pnpm app`. El modo local (la demo) sigue funcionando en el Mac con `pnpm dev`.
+Desde la 0.4.0 el servidor puede vivir **en Cloudflare** (Workers y base de datos D1, en el plan gratuito). Con él en la nube, tus datos están disponibles desde cualquier equipo, y es la base de la app del móvil (0.4.2). Se pone en marcha con `pnpm nube:configurar` y, a partir de ahí, la app se abre con `pnpm app`. El modo local (la demo) sigue funcionando en el Mac con `pnpm dev`.
 
 Cómo configurar Google, la nube e invitar: [README](README.md#entrar-con-google). Qué se protege y cómo: [SEGURIDAD.md](SEGURIDAD.md).
 
@@ -78,7 +78,7 @@ Cómo configurar Google, la nube e invitar: [README](README.md#entrar-con-google
 - Cada registro tiene dueño, versión y borrado lógico, y cada cambio se anota en el registro de cambios del usuario: la base de la sincronización entre equipos.
 - **En la nube (0.4.0):** el mismo servidor funciona en Cloudflare Workers con la base de datos D1, o en el Mac (modo local y pruebas) con SQLite. Un cron cada 5 minutos sincroniza Google Calendar y renueva las noticias poco a poco.
 - `pnpm nube:configurar` lo pone todo en marcha: crea las tablas, sube el servidor, guarda los secretos en Cloudflare sin enseñarlos y copia tus datos del Mac a la nube (una sola vez).
-- 220 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
+- 222 pruebas automáticas, un control que impide que un `.env` o un secreto acabe en Git, y una revisión de seguridad antes de publicar (ver SEGURIDAD.md).
 
 ## Limitaciones conocidas
 
@@ -113,13 +113,14 @@ Cómo configurar Google, la nube e invitar: [README](README.md#entrar-con-google
 
 ## Siguiente paso
 
-1. Poner en marcha la nube (0.4.0), en la carpeta del proyecto en el Mac:
+1. Subir la corrección de Google Calendar (0.4.1) a la nube: `pnpm --filter @asistente/server desplegar`. En 5 minutos como mucho, el cron vuelve a sincronizar (o pulsa **Sincronizar** en Ajustes → Tu cuenta).
+2. (Hecho el 17 de diciembre) Poner en marcha la nube (0.4.0), en la carpeta del proyecto en el Mac:
    - `pnpm install` y después `pnpm nube:configurar`. La primera vez se abre el navegador para entrar en Cloudflare: entra con la cuenta de WHArmy y acepta.
    - Al terminar, enseña una dirección `…/auth/google/callback`: añádela en Google Cloud → Credenciales → tu cliente OAuth → URIs de redirección autorizados.
    - Abre la app con `pnpm app` y entra con Google. Deberías ver tus tareas, notas, hábitos y eventos de siempre.
-2. Siguiente versión, 0.4.1: la app web para el móvil (Hoy, tareas, calendario, hábitos y captura rápida), sin instalar nada.
-3. Después, 0.4.2: avisos en el móvil (tareas que vencen, recordatorios, eventos).
-4. Pendiente de antes: los permisos de festivos en Google Cloud (0.3.10), revisar los temas de noticias (0.3.11) y permitir los avisos de «Electron» (0.3.12).
+3. Siguiente versión, 0.4.2: la app web para el móvil (Hoy, tareas, calendario, hábitos y captura rápida), sin instalar nada.
+4. Después, 0.4.3: avisos en el móvil (tareas que vencen, recordatorios, eventos).
+5. Pendiente de antes: los permisos de festivos en Google Cloud (0.3.10), revisar los temas de noticias (0.3.11) y permitir los avisos de «Electron» (0.3.12).
 
 ## Dónde está cada cosa
 

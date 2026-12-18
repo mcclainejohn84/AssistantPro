@@ -111,10 +111,22 @@ describe('cliente de Google', () => {
     const tokens = await google.canjearCodigo({ code: 'c', codeVerifier: 'v', redirectUri: 'http://127.0.0.1:3050/auth/google/callback' });
     expect(tokens).toMatchObject({ accessToken: 'a', refreshToken: null, alcances: ['openid', 'email'] });
     expect(llamadas[0]!.url).toBe('https://oauth2.googleapis.com/token');
-    expect(llamadas[0]!.init.redirect).toBe('error');
+    // 'manual' y no 'error': Cloudflare Workers solo admite 'follow' y 'manual'.
+    expect(llamadas[0]!.init.redirect).toBe('manual');
     const cuerpo = new URLSearchParams(String(llamadas[0]!.init.body));
     expect(cuerpo.get('code_verifier')).toBe('v');
     expect(cuerpo.get('grant_type')).toBe('authorization_code');
+  });
+
+  it('una redirección de Google se trata como error (no se sigue)', async () => {
+    const google = crearProveedorGoogle({
+      clientId: CLIENTE,
+      clientSecret: 'secreto',
+      fetch: (async () => new Response(null, { status: 302, headers: { location: 'https://otro.ejemplo/' } })) as unknown as typeof fetch,
+    });
+    const error = await google.refrescar('r').catch((fallo: unknown) => fallo);
+    expect(error).toBeInstanceOf(ErrorGoogle);
+    expect((error as ErrorGoogle).estado).toBe(302);
   });
 
   it('distingue un permiso retirado (invalid_grant) sin guardar el cuerpo de la respuesta', async () => {

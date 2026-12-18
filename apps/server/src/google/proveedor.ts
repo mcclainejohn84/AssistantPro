@@ -146,7 +146,7 @@ export function crearProveedorGoogle({ clientId, clientSecret, fetch: hacerFetch
   async function llamar(url: string, init: RequestInit): Promise<Response> {
     let respuesta: Response;
     try {
-      respuesta = await hacerFetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(ESPERA_MS) });
+      respuesta = await hacerFetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(ESPERA_MS) });
     } catch {
       throw new ErrorGoogle('No se pudo conectar con Google', 0);
     }

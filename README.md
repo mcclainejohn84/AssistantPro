@@ -131,7 +131,7 @@ Mientras el servidor esté en tu Mac, los demás solo pueden entrar desde tu Mac
 
 ## En la nube (Cloudflare)
 
-Desde la 0.4.0 el servidor puede vivir en Cloudflare (Workers, con la base de datos D1), en el plan gratuito. Así tus datos están en cualquier equipo y, en la 0.4.1, también en el móvil. Hace falta tener ya configurado [Entrar con Google](#entrar-con-google).
+Desde la 0.4.0 el servidor puede vivir en Cloudflare (Workers, con la base de datos D1), en el plan gratuito. Así tus datos están en cualquier equipo y, en la 0.4.2, también en el móvil. Hace falta tener ya configurado [Entrar con Google](#entrar-con-google).
 
 En la carpeta del proyecto en el Mac:
 

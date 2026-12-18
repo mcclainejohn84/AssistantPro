@@ -7,7 +7,7 @@ export type Traducir = (texto: string, de: Idioma, a: Idioma) => Promise<string 
 export type DescargarJson = (url: string) => Promise<unknown>;
 
 const descargarJson: DescargarJson = async (url) => {
-  const respuesta = await fetch(url, { signal: AbortSignal.timeout(5000), redirect: 'error' });
+  const respuesta = await fetch(url, { signal: AbortSignal.timeout(5000), redirect: 'manual' });
   if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
   return respuesta.json();
 };
